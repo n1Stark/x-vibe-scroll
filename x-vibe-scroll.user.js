@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.9
+// @version      1.1.11
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -146,7 +146,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.9'; // keep in step with @version
+  const VERSION = '1.1.11'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -6924,10 +6924,13 @@ ${ink}${clear}`;
     // The comments drawer ends a little above the progress bar and its groups:
     // ours (classic) through a page variable, X's own (rebuilt) by a max height.
     let shortDrawer = null;
+    const drawerGap = document.createElement('style');
     function fitDrawer(drawer, seekTop) {
       const gap = seekTop == null ? null : Math.max(12, Math.round(innerHeight - seekTop + 8));
-      if (gap == null) document.documentElement.style.removeProperty('--xvs-drawer-bottom');
-      else document.documentElement.style.setProperty('--xvs-drawer-bottom', `${gap}px`);
+      // in a style element of our own: X rewrites <html>'s style attribute
+      const css = gap == null ? '' : `:root { --xvs-drawer-bottom: ${gap}px; }`;
+      if (drawerGap.textContent !== css) drawerGap.textContent = css;
+      if (!drawerGap.isConnected) document.documentElement.append(drawerGap);
       const xs = drawer && drawer !== drawerEl() ? drawer : null;
       if (shortDrawer && shortDrawer !== xs) { shortDrawer.style.removeProperty('max-height'); shortDrawer.style.removeProperty('overflow-y'); shortDrawer = null; }
       if (!xs) return;
