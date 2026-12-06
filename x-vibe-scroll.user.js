@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.2
+// @version      1.1.4
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -597,7 +597,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.2'; // keep in step with @version
+  const VERSION = '1.1.4'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -7408,12 +7408,36 @@ ${ink}${clear}`;
     // The seek buttons sit just left of the bar's start time, centred on it; where
     // the window is too narrow for that they rise above the bar's left end.
     let seekKey = '';
+    // The video column: the window, less a comments drawer beside or over the
+    // feed (ours over the classic viewer, X's own in the rebuilt one: a tall box
+    // next to the feed whose left edge is right of the feed's centre).
+    function videoColumn() {
+      const feed = inViewer() ? feedEl() : null;
+      if (!feed) return { left: 0, right: innerWidth };
+      const f = feed.getBoundingClientRect();
+      let left = Math.max(0, f.left);
+      let right = Math.min(innerWidth, f.right);
+      const mid = (f.left + f.right) / 2;
+      const cut = (box) => {
+        const r = box?.getBoundingClientRect();
+        if (r && r.width && r.height > innerHeight / 2 && r.left > mid && r.left < right) right = r.left;
+      };
+      cut(drawerEl());
+      for (let n = feed, i = 0; n?.parentElement && n !== document.body && i < 8; n = n.parentElement, i++) {
+        for (const sib of n.parentElement.children) if (sib !== n && sib !== host) cut(sib);
+      }
+      return right - left > 200 ? { left, right } : { left: 0, right: innerWidth };
+    }
     function placeSeek(force) {
       if (!seekR || seekR.hidden) return;
       const boxes = [rail, pill].filter((x) => x && !x.hidden).map((x) => x.getBoundingClientRect());
-      const key = `${innerWidth}|${innerHeight}|${seekA.textContent.length}|${seekB.textContent.length}|${settings.size}|${seekR.offsetWidth}|${seekRR.offsetWidth}|${boxes.map((b) => `${b.left},${b.top},${b.bottom}`).join(';')}`;
+      const col = videoColumn();
+      const key = `${col.left},${col.right}|${innerWidth}|${innerHeight}|${seekA.textContent.length}|${seekB.textContent.length}|${settings.size}|${seekR.offsetWidth}|${seekRR.offsetWidth}|${boxes.map((b) => `${b.left},${b.top},${b.bottom}`).join(';')}`;
       if (!force && key === seekKey) return;
       seekKey = key;
+      // centred in the video column, never under a drawer
+      seekBar.style.left = `${Math.round((col.left + col.right) / 2)}px`;
+      seekBar.style.width = `min(calc(300px * var(--cs, 1)), ${Math.max(80, Math.round(col.right - col.left - 260))}px)`;
       const ea = seekA.getBoundingClientRect();
       const eb = seekB.getBoundingClientRect();
       const bar = seekBar.querySelector('.track').getBoundingClientRect();
@@ -7422,8 +7446,8 @@ ${ink}${clear}`;
       let r = eb.right + 8; // right group: 8 px right of the end time
       let top = ea.top + ea.height / 2 - h / 2;
       const hits = (x, w) => (b) => x < b.right && x + w > b.left && top < b.bottom && top + h > b.top;
-      const up = l < 8 || r + wr > innerWidth - 8 || boxes.some(hits(l, wl)) || boxes.some(hits(r, wr)); // never under the controls or off screen
-      if (up) { l = Math.max(bar.left, 8); r = Math.min(bar.right, innerWidth - 8) - wr; top = bar.top - h - 22; } // above the bar's two ends, clear of the hover time and the knob
+      const up = l < col.left + 8 || r + wr > col.right - 8 || boxes.some(hits(l, wl)) || boxes.some(hits(r, wr)); // never under the controls or off screen
+      if (up) { l = Math.max(bar.left, col.left + 8); r = Math.min(bar.right, col.right - 8) - wr; top = bar.top - h - 22; } // above the bar's two ends, clear of the hover time and the knob
       for (const [g, x, w] of [[seekR, l, wl], [seekRR, r, wr]]) {
         g.classList.toggle('up', up);
         g.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, Math.round(x)))}px`;
