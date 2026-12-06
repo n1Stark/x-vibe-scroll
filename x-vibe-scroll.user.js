@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.14
+// @version      1.1.15
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -70,7 +70,13 @@
     }
     return;
   }
-  if (window.__xvsRan) return;
+  // One copy per page: the first to start runs (the extension usually beats the userscript).
+  // A later copy stays off and leaves a note, so the running one can say two are installed.
+  if (window.__xvsRan) {
+    window.__xvsOthers = (window.__xvsOthers ?? 0) + 1;
+    console.warn('[X Scroll Mode] Another copy is already running on this page; this one stays off.');
+    return;
+  }
   window.__xvsRan = true;
   const nativeDownloads = window.__xvsNativeDownloads === true;
   if (nativeDownloads) delete window.__xvsNativeDownloads;
@@ -606,7 +612,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.14'; // keep in step with @version
+  const VERSION = '1.1.15'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -6500,6 +6506,7 @@ ${ink}${clear}`;
     let wheelSeek = () => {};
     let spdBtn = null;
     let retryButton, retryPost, retrySince = 0, retryTries = 0;
+    let branchStage = null; // the step Branch your taste last showed on the locked scale
     let capOpen, syncFollow = () => {};
     let helpStep, host, root, wrap, guide, startBtn, rail, pill, tuckBtn, pillTime, pillCur, pillDur, powerBtn, help, toastEl, clipSource, panel, volPop, capGroup, capBox, capText, capPin, capUser, capAv;
     let tasteBtn, tastePop, tasteSettings, obAgain;
@@ -6910,22 +6917,35 @@ ${ink}${clear}`;
           if (e.key === 'Escape') closeAll(true);
         });
         paint(i);
+        // Branch your taste steers by itself: Only your list, then Mostly your taste after
+        // 5 swipes, Some surprises after 10. The scale is locked meanwhile; a click only
+        // pulses the status (three times), and a step it takes flashes it the same way.
+        if (label === 'Your taste or surprises' && !tailored.branchState()) branchStage = null;
         if (label === 'Your taste or surprises' && tailored.branchState()) {
           track.setAttribute('aria-disabled', 'true');
-          const status = el('span', { class: 'bstat' }, 'Branch your taste ', el('b', { class: 'branch-active' }, '[Active]'), ' · Adjusting taste');
-          const syncStage = () => {
-            i = at(tailored.steering());
-            paint(i);
-            note.prepend(status, el('br'));
-          };
-          syncStage();
-          track.addEventListener('branchstage', syncStage);
-          const pulse = (e) => {
-            if (e.type === 'keydown' && !['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
-            e.preventDefault();
-            e.stopImmediatePropagation();
+          const status = el('span', { class: 'bstat' }, 'Branch your taste ', el('b', { class: 'branch-active' }, '[Active]'), ' · Steering algorithm');
+          const pulseStatus = () => {
             for (const anim of status.getAnimations()) anim.cancel();
             if (!reducedMotion()) status.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], { duration: 420, iterations: 3 });
+          };
+          const syncStage = () => {
+            const was = i;
+            i = branchStage = at(tailored.steering());
+            paint(i);
+            note.prepend(status, el('br'));
+            if (i !== was) pulseStatus();
+          };
+          i = at(tailored.steering());
+          paint(i);
+          note.prepend(status, el('br'));
+          if (branchStage != null && branchStage !== i) requestAnimationFrame(pulseStatus); // the branch just took a step
+          branchStage = i;
+          track.addEventListener('branchstage', syncStage);
+          const pulse = (e) => {
+            if (e.type === 'keydown' && !['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            pulseStatus();
           };
           track.addEventListener('pointerdown', pulse, true);
           track.addEventListener('keydown', pulse, true);
@@ -7339,7 +7359,7 @@ ${ink}${clear}`;
           }))
           : el('span', {}, ...withX(reason)))] : []),
         ...range('Your taste or surprises', ['Your taste', 'Surprises'], pr.explore, [0, 0.25, 0.5, 0.75, 1],
-          (v) => (v === 0 ? 'Only your taste · clips your tags found, none from {X}’s algorithm' : `${['Close to your taste', 'Mostly your taste', 'Some surprises', 'More surprises', 'Lots of surprises'][Math.round(v * 4)]} · 1 in ${exploreOpts(v).exploreEvery} from {X}’s own algorithm`), (v) => tailored.setPref('explore', v)),
+          (v) => (v === 0 ? 'Only your list · clips your tags found, none from {X}’s algorithm' : `${['Close to your taste', 'Mostly your taste', 'Some surprises', 'More surprises', 'Lots of surprises'][Math.round(v * 4)]} · 1 in ${exploreOpts(v).exploreEvery} from {X}’s own algorithm`), (v) => tailored.setPref('explore', v)),
         steeringOptions,
         el('div', { id: 'taste-steering-options', ...(steeringOptionsOpen ? {} : { hidden: '' }) },
           el('div', { class: 'tdisc' }, disc, el('span', { class: 'tnone', id: 'more-discovery-hint' }, settings.skipRepeats ? 'Moves previously viewed clips later in supported feeds.' : 'Filters duplicate posts and videos from the queue.')),
@@ -8106,7 +8126,7 @@ ${ink}${clear}`;
       wrap.addEventListener('click', (e) => {
         const b = e.target instanceof Element ? e.target.closest('button, [role="slider"], .time') : null;
         if (!b || !e.isTrusted) return;
-        if (b.closest('.rail, .pill, .seekctl, .qpanel')) noteControl(b);
+        if (b.closest('.rail, .pill, .seekctl, .qpanel, .tastebox')) noteControl(b);
         pressLog(b.id || b.dataset.mode || b.classList[0] || b.tagName.toLowerCase(), 'click');
       }, true);
 
@@ -9033,7 +9053,7 @@ ${ink}${clear}`;
     // a press anywhere else puts it away
     addEventListener('pointerdown', (e) => { if (quickOpen() && !e.composedPath().includes(quick)) { closeQuick(); quickShut = performance.now(); } }, true);
     let toastNear = null;
-    const noteControl = (b) => { toastNear = b ? { el: b, at: performance.now() } : null; };
+    const noteControl = (b) => { toastNear = b ? { el: b, at: performance.now(), box: b.getBoundingClientRect?.(), inPop: !!tastePop?.contains(b) } : null; };
     function showToast(text, icon, downloadPostUrl, resolution) {
       if (!toastEl) return;
       const parts = [el('span', {}, text)];
@@ -9059,6 +9079,7 @@ ${ink}${clear}`;
       const anchor = inViewer() ? shown() : startBtn?.classList.contains('on') ? startBtn : null;
       const a = anchor && !anchor.hidden ? anchor.getBoundingClientRect() : null;
       const near = toastNear && performance.now() - toastNear.at < 1200 && inViewer() ? toastNear.el : null;
+      const popBox = near && toastNear.inPop && !near.isConnected ? toastNear.box : null; // redrawn under the click: where it was
       toastNear = null;
       if (near?.closest?.('.seekctl')) placeSeek(); // a label that just changed width moves the group first
       const nearBox = near?.isConnected && near.getClientRects().length && !near.closest('[hidden]') ? near.getBoundingClientRect() : null;
@@ -9067,9 +9088,10 @@ ${ink}${clear}`;
       const h = toastEl.offsetHeight;
       let left = innerWidth / 2 - w / 2;
       let top = 18;
-      if (nearBox && tastePop?.contains(near)) { // in the Algorithm manager: just under the control
-        left = nearBox.left + nearBox.width / 2 - w / 2;
-        top = nearBox.bottom + 8;
+      if ((nearBox && tastePop?.contains(near)) || popBox) { // in the Algorithm manager: level with the control (moved outside the box below)
+        const box = nearBox ?? popBox;
+        left = box.left;
+        top = box.top + box.height / 2 - h / 2;
       } else if (nearBox && near.closest('.qpanel, .seekctl')) { // right above its button, centred on it
         const q = near.closest('.qpanel, .seekctl').getBoundingClientRect();
         left = nearBox.left + nearBox.width / 2 - w / 2;
@@ -9099,6 +9121,14 @@ ${ink}${clear}`;
       } else if (a) {
         left = a.right - w;
         top = a.top - h - 10;
+      }
+      // Never over an open menu or the Algorithm manager: beside it, on the video's side.
+      for (const pop of [tastePop, tasteSettings, panel]) {
+        if (!pop || pop.hidden || !pop.getClientRects().length) continue;
+        const r = pop.getBoundingClientRect();
+        if (left >= r.right || left + w <= r.left || top >= r.bottom || top + h <= r.top) continue;
+        left = r.right + 10 + w <= innerWidth - 8 ? r.right + 10 : r.left - w - 10;
+        top = clamp(top, r.top, Math.max(r.top, r.bottom - h));
       }
       // resolution: lower center, clear of the seek bar
       if (resolution) {
@@ -9976,6 +10006,10 @@ ${ink}${clear}`;
   function tick() {
     if (hopping()) return;
     const now = inViewer();
+    if (now && window.__xvsOthers > 0 && !tick.othersSaid) {
+      tick.othersSaid = true;
+      toast(`Two copies installed · only ${VERSION} runs · remove the other`, '', 'warn');
+    }
     mediaSync();
     ui.setMode(now);
     ui.syncRetry();
