@@ -1,6 +1,6 @@
 # Privacy policy
 
-Vibe Scroll for X (browser extension and userscript). Last updated 2026-12-06 (1.1.12).
+Vibe Scroll for X (browser extension and userscript). Last updated 2026-12-06 (1.1.16).
 
 **No developer-operated analytics or data collection. Ranking runs in your browser. Choosing Tailored lets it search X with your account, as described below.**
 
@@ -20,3 +20,5 @@ Vibe Scroll for X (browser extension and userscript). Last updated 2026-12-06 (1
 Not affiliated with X Corp.
 
 Contact: https://github.com/n1Stark/x-vibe-scroll/issues
+
+The current branch suggestion and its forward-display count are kept in tab session storage for the active profile. Reset taste profile clears both. The Debug log records only that count, and whether the comments and the playing video belong to the post on screen (match, different or unknown; no ids). The caption’s Open post link opens the current X post in a new tab.
