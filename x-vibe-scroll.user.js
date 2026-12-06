@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.8
+// @version      1.1.10
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -597,7 +597,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.8'; // keep in step with @version
+  const VERSION = '1.1.10'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -628,9 +628,10 @@
   const LOOKS = [['glass', 'Glass', 'See-through panels'], ['minimal', 'Minimal', 'No panels, white on video']];
   const TEXT_SCALES = [0.6, 0.75, 0.85, 1, 1.15, 1.3];
   const HELP_SCALE = 0.6; // Help's own scale, relative to the controls
-  // The UI follows the window by default (1 at about a 1600 × 960 window); Size
+  // The UI follows the window by default (1 at about a 1600 × 960 window, 70 % to 130 %); Size
   // is your own factor on top, and "Scale with window" off keeps it fixed.
-  const windowScale = () => clamp(Math.min(innerHeight / 960, innerWidth / 1600), 0.6, 1.3);
+  // Floor 0.7: below it buttons and text get too small to read or hit.
+  const windowScale = () => clamp(Math.min(innerHeight / 960, innerWidth / 1600), 0.7, 1.3);
   const uiScale = () => settings.size * (settings.sizeFollow === false ? 1 : windowScale());
   const SIZE_BASE = 1.78; // 100% = the 1.0.9 build at 178% (1.0.13's 155% + 15%)
   const TEXT_BASE = 1.35; // text grows less than the controls, so menus and help stay compact
@@ -6398,9 +6399,10 @@ ${ink}${clear}`;
       for (let i = 0; i < 3; i++) { // text scales separately, so settle in a few steps
         const need = rail.offsetHeight + PILL_GAP + pill.offsetHeight + 16;
         if (need <= innerHeight) break;
-        f = Math.max(0.5, f * (innerHeight - 16) / (need - 16));
+        const floor = Math.min(1, Math.max(0.5, 1 / base)); // never below --cs 1 (20 px buttons)
+        f = Math.max(floor, f * (innerHeight - 16) / (need - 16));
         wrap.style.setProperty('--cs', String(base * f));
-        if (f === 0.5) break;
+        if (f === floor) break;
       }
     }
     function place() {
@@ -7335,8 +7337,8 @@ ${ink}${clear}`;
       wrap.style.setProperty('--cs', String(uiScale() * SIZE_BASE)); // controls scale too (place() fits short windows)
       // Help is laid out at 60 % of the controls' scale (the user's reference: the whole
       // guide on screen at 100 % browser zoom, as tight as it looked at 60 %)
-      help?.style.setProperty('--cs', String(uiScale() * SIZE_BASE * HELP_SCALE));
-      help?.style.setProperty('--ts', String(uiScale() * TEXT_BASE * HELP_SCALE));
+      help?.style.setProperty('--cs', String(settings.size * SIZE_BASE * HELP_SCALE)); // Help fits the window itself (placeHelp)
+      help?.style.setProperty('--ts', String(settings.size * TEXT_BASE * HELP_SCALE));
       if (rail) place();
       wrap.classList.toggle('notips', !settings.tips);
       wrap.dataset.look = settings.look;
@@ -7538,8 +7540,8 @@ ${ink}${clear}`;
       // button), never smaller than its own size, as long as it fits beside them:
       // laid out again at the new scale (crisp), not stretched.
       const fit = (f) => {
-        help.style.setProperty('--cs', String(uiScale() * SIZE_BASE * HELP_SCALE * f));
-        help.style.setProperty('--ts', String(uiScale() * TEXT_BASE * HELP_SCALE * f));
+        help.style.setProperty('--cs', String(settings.size * SIZE_BASE * HELP_SCALE * f));
+        help.style.setProperty('--ts', String(settings.size * TEXT_BASE * HELP_SCALE * f));
         return [help.offsetWidth, help.offsetHeight];
       };
       let f = 1;
