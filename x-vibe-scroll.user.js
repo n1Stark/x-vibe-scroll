@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.1
+// @version      1.1.2
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -18,10 +18,13 @@
 
 // X Vibe Scroll. Runs in the page world at document start: reads X's state
 // and sets its feature switches before X boots.
-(function xvs(managedDownload) {
+(function xvs(managedDownload, runtimeHint) {
   'use strict';
 
   managedDownload = managedDownload === true;
+  // Which runtime loaded us (Help → Debug log): the extension marks itself; a
+  // script manager provides GM_info; otherwise it's unknown.
+  if (typeof runtimeHint !== 'string') runtimeHint = typeof GM_info === 'object' && GM_info ? `userscript:${String(GM_info.scriptHandler ?? '')}` : '';
 
   // The manager clears script-owned storage on uninstall; X retains site storage.
   if (typeof GM_getValue === 'function' && typeof GM_setValue === 'function') {
@@ -49,7 +52,7 @@
       mo?.disconnect();
       const s = document.createElement('script');
       s.nonce = document.querySelector('script[nonce]')?.nonce ?? '';
-      s.textContent = `(${xvs})(${managedDownload});`;
+      s.textContent = `(${xvs})(${managedDownload}, ${JSON.stringify(runtimeHint)});`;
       (document.head || document.documentElement || document).appendChild(s);
       s.remove();
       if (!pageWindow.__xvsRan && typeof GM_addElement === 'function') {
@@ -71,39 +74,487 @@
   window.__xvsRan = true;
   const nativeDownloads = window.__xvsNativeDownloads === true;
   if (nativeDownloads) delete window.__xvsNativeDownloads;
-  // Diagnostics: states and counts only. The last 400 lines live in this tab's
-  // memory (never stored, never sent) for Help → Debug, which shows them and
-  // copies or saves them only when you ask. Names, text, links and ids are
-  // scrubbed on the way in. localStorage['x-vibe-scroll:debug'] = '1' also
-  // prints them to the console.
-  const debugOn = (() => { try { return localStorage.getItem('x-vibe-scroll:debug') === '1'; } catch { return false; } })();
-  const DEBUG_MAX = 400;
-  const debugLines = [];
-  const debugT0 = Date.now();
+  // <diag> Diagnostic recorder (docs/DIAGNOSTICS.md). Structured events with
+  // allowlisted fields, kept in this tab's memory only: Help → Debug log shows,
+  // copies or saves them when you ask; nothing is stored or sent. Every output
+  // (memory, console, Help, text and JSON) reads the same sanitized records.
+  const DIAG_SCHEMA = 1;
+  const DIAG_LIMITS = {
+    standard: { events: 1000, bytes: 512 * 1024 },
+    detailed: { events: 5000, bytes: 2 * 1024 * 1024, ms: 5 * 60 * 1000 },
+    eventBytes: 2048, // one record, serialized
+    keep: { events: 100, bytes: 64 * 1024 }, // warnings and errors pushed out of the buffer
+    ops: 64, // open operations
+    opLog: 100, // finished operations kept for the report
+    agg: 128, // repeat-aggregation slots
+    aggMs: 3000, // equal events this close together become one with a count
+    str: 40,
+  };
+  const DIAG_LEVELS = ['debug', 'info', 'warn', 'error'];
+  // Field types: b boolean, i integer, n number (3 decimals), ms duration,
+  // tok code-made token, err normalized error, or a
+  // list of allowed values. Anything else is dropped and counted.
+  const DIAG_SRC = ['key', 'click', 'wheel', 'drag', 'auto-scroll', 'repeat', 'hidden-creator', 'download', 'menu', 'tick', 'load', 'other'];
+  const DIAG_FEED = ['related', 'creator', 'tailored'];
+  const DIAG_OPS = ['nav.step', 'feed.switch', 'feed.open', 'viewer.close', 'action.like', 'action.bookmark', 'action.repost',
+    'taste.super_like', 'taste.less', 'taste.profile_apply', 'taste.profile_save', 'taste.profile_revert', 'taste.profile_edit',
+    'taste.branch_on', 'taste.branch_off', 'taste.branch_save', 'taste.reset_session', 'taste.clear', 'discovery.search', 'recovery.reseek'];
+  const DIAG_OUTCOMES = ['succeeded', 'failed', 'canceled', 'timeout', 'blocked'];
+  const DIAG_REASONS = ['confirmed', 'noop', 'superseded', 'left', 'teardown', 'evicted', 'cleared', 'handoff', 'no_feed', 'no_clip', 'no_button',
+    'prepare', 'busy', 'storage', 'limit', 'name', 'missing', 'signed_out', 'meta', 'http', 'aborted', 'dropped', 'error', 'pressed', 'other'];
+  const DIAG_PROBLEMS = ['tailored_fallback', 'state_missing', 'switch_missing', 'viewer_bounced', 'post_missing', 'clip_unknown', 'feed_missing',
+    'scroll_broken', 'drawer_missing', 'action_button_missing', 'layout_unknown', 'layout_partial', 'tailored_unready', 'other'];
+  const DIAG_WARNINGS = ['late_start', 'late_switch', 'late_prepare', 'quality_patch', 'quality_apply', 'player_lookup', 'reopen_feed',
+    'pager_failed', 'switch_restore', 'rebuilt_switch', 'other'];
+  const DIAG_MEDIA = ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'play', 'playing', 'pause', 'waiting', 'stalled',
+    'suspend', 'seeking', 'seeked', 'emptied', 'abort', 'ended', 'error', 'ratechange'];
+  const DIAG_STAGES = ['source', 'metadata', 'data', 'playing', 'progress'];
+  const DIAG_STORE = ['settings', 'tailored', 'session', 'profiles', 'branch', 'gate', 'onboarding'];
+  const DIAG_CATEGORY = ['post', 'tag', 'branch', 'long', 'community', 'auto', 'top', 'suggestion', 'other'];
+  const opFields = { kind: DIAG_OPS, source: DIAG_SRC, outcome: DIAG_OUTCOMES, reason: DIAG_REASONS, ms: 'ms', dir: 'i', from: DIAG_FEED, to: DIAG_FEED,
+    via: ['pager', 'scroll', 'url'], on: 'b', undo: 'b', again: 'b', topic: 'b', origin: ['preset', 'own', 'branch'], category: DIAG_CATEGORY,
+    page: ['first', 'next'], words: 'i', status: 'i', found: 'i', fresh: 'i', pool: 'i', queued: 'i', trigger: ['start_timeout', 'no_progress'],
+    attempt: 'i', limit: 'i', err: 'err' };
+  const mediaState = { ready: 'i', net: 'i', paused: 'b', t: 'n', dur: 'n', aheadMs: 'ms', visible: 'b', userPaused: 'b', ms: 'ms' };
+  // name: [level, area, fields, flags]; flags: a = aggregate repeats, d = detailed recording only
+  const DIAG_EVENTS = {
+    'diag.recording': ['info', 'diag', { mode: ['standard', 'detailed'], change: ['start', 'stop', 'expired'] }],
+    'diag.mark': ['info', 'diag', { n: 'i' }],
+    'diag.cleared': ['info', 'diag', {}],
+    'lifecycle.init': ['info', 'lifecycle', { late: 'b', sw: 'b', ready: ['loading', 'interactive', 'complete'], runtime: ['userscript', 'extension', 'unknown'] }],
+    'lifecycle.mount': ['info', 'lifecycle', {}],
+    'lifecycle.power': ['info', 'lifecycle', { on: 'b' }],
+    'lifecycle.route': ['debug', 'lifecycle', { page: ['viewer', 'post', 'home', 'search', 'other'] }],
+    'lifecycle.visibility': ['info', 'lifecycle', { visible: 'b' }, 'a'],
+    'lifecycle.pagehide': ['info', 'lifecycle', { persisted: 'b' }],
+    'lifecycle.tick_error': ['error', 'lifecycle', { err: 'err' }],
+    'app.warning': ['warn', 'app', { code: DIAG_WARNINGS, err: 'err' }, 'a'],
+    'ui.problem': ['warn', 'ui', { code: DIAG_PROBLEMS, err: 'err' }, 'a'],
+    'action.received': ['info', 'controls', { action: 'tok', source: DIAG_SRC }, 'a'],
+    'action.blocked': ['info', 'controls', { action: 'tok', reason: ['onboarding', 'busy', 'off', 'other'] }, 'a'],
+    'controls.end_action': ['info', 'controls', { action: ['loop', 'auto'], changed: 'b' }],
+    'op.start': ['info', 'op', opFields],
+    'op.end': ['info', 'op', opFields],
+    'op.late': ['debug', 'op', { kind: DIAG_OPS, outcome: DIAG_OUTCOMES }, 'a'],
+    'viewer.enter': ['info', 'viewer', { mode: DIAG_FEED, off: 'b' }],
+    'viewer.exit': ['info', 'viewer', { ms: 'ms' }],
+    'viewer.layout': ['info', 'viewer', { layout: ['classic', 'rebuilt', 'unknown'] }],
+    'viewer.feed_missing': ['warn', 'viewer', { ms: 'ms' }],
+    'viewer.feed_found': ['info', 'viewer', { ms: 'ms' }],
+    'viewer.clip': ['info', 'viewer', { pos: 'i', ms: 'ms' }],
+    'viewer.no_media': ['warn', 'viewer', { ms: 'ms' }],
+    'playback.attach': ['info', 'playback', { stream: ['mse', 'file', 'none'], twins: 'i', loop: 'b', ...mediaState }],
+    'playback.detached': ['info', 'playback', {}],
+    'playback.stage': ['info', 'playback', { stage: DIAG_STAGES, ms: 'ms' }],
+    'playback.media': ['debug', 'playback', { type: DIAG_MEDIA, ...mediaState }, 'ad'],
+    'playback.waiting': ['info', 'playback', mediaState, 'a'],
+    'playback.stalled': ['info', 'playback', mediaState, 'a'],
+    'playback.error': ['error', 'playback', { code: 'i', ...mediaState }],
+    'playback.paused': ['info', 'playback', { userPaused: 'b', t: 'n' }, 'a'],
+    'playback.play_rejected': ['warn', 'playback', { err: 'err' }, 'a'],
+    'playback.start_timeout': ['warn', 'playback', mediaState],
+    'playback.no_progress': ['warn', 'playback', mediaState],
+    'playback.progress_resumed': ['info', 'playback', { ms: 'ms' }],
+    'playback.abandoned': ['info', 'playback', { stage: ['none', ...DIAG_STAGES], ms: 'ms' }],
+    'playback.hidden': ['warn', 'playback', { by: 'tok', guard: 'b', stealth: 'b' }],
+    'recovery.limit_reached': ['info', 'recovery', { attempt: 'i', limit: 'i' }],
+    'playback.quality': ['info', 'playback', { from: 'i', to: 'i', started: 'b' }, 'a'],
+    'playback.player_found': ['info', 'playback', {}],
+    'playback.seek': ['info', 'playback', { delta: 'n', t: 'n', dur: 'n' }, 'a'],
+    'playback.tick': ['debug', 'playback', mediaState, 'ad'],
+    'playback.near_end': ['debug', 'playback', { t: 'n', dur: 'n', loop: 'b', paused: 'b' }],
+    'playback.restart': ['info', 'playback', { from: 'n', to: 'n', how: 'tok', loop: 'b' }, 'a'],
+    'playback.clip_end': ['info', 'playback', { action: ['auto-scroll', 'loop'], how: 'tok' }],
+    'playback.clip_end_ignored': ['debug', 'playback', { how: 'tok', why: ['off', 'onboarding', 'not on screen'] }, 'a'],
+    'playback.scrolled_back': ['info', 'playback', { up: 'i' }],
+    'feed.repeats': ['info', 'feed', { dropped: 'i', later: 'i' }, 'a'],
+    'feed.repeat_skipped': ['info', 'feed', { n: 'i' }],
+    'feed.repeat_filter_failed': ['warn', 'feed', { err: 'err' }, 'a'],
+    'tailored.compose': ['info', 'tailored', { fromX: 'i', fromCache: 'i', pool: 'i', servable: 'i', shown: 'i', liked: 'i', repeatMedia: 'i', notOwn: 'i',
+      lengthOut: 'i', closeInPool: 'i', closeServed: 'i', slots: 'i', xPicks: 'i', ranked: 'i', replayed: 'i', explicit: 'i', passive: 'i', own: 'b', ms: 'n' }],
+    'tailored.page_skipped': ['debug', 'tailored', { viewer: 'b', mode: DIAG_FEED, off: 'b' }, 'a'],
+    'tailored.fallback': ['warn', 'tailored', { err: 'err' }],
+    'taste.branch_preview': ['debug', 'taste', { another: 'b' }, 'a'],
+    'discovery.backoff': ['warn', 'discovery', { status: 'i', waitMs: 'ms' }],
+    'storage.write_failed': ['warn', 'storage', { key: DIAG_STORE, err: 'err' }, 'a'],
+    'storage.migrated': ['info', 'storage', { key: DIAG_STORE, from: 'i', to: 'i' }],
+  };
+  // Defense in depth for error text: links, handles, tags, e-mail, long numbers, quoted text.
   // <debug-scrub>
-  function debugScrub(v) {
-    let s;
-    if (v instanceof Error) s = `${v.name}: ${v.message}${v.stack ? ` @ ${String(v.stack).split('\n').filter((l) => /\d+:\d+/.test(l)).slice(0, 3).map((l) => l.trim()).join(' < ')}` : ''}`;
-    else if (typeof v === 'string') s = v;
-    else { try { s = JSON.stringify(v); } catch { s = String(v); } }
-    return String(s ?? '')
+  function debugScrub(v, max = 300) {
+    return String(v ?? '')
       .replace(/\b[a-z][\w+.-]*:\/\/[^\s)'"<>]*/gi, (u) => (u.match(/:\d+:\d+$/) ? `<file>${u.match(/:\d+:\d+$/)[0]}` : '<url>')) // a stack keeps its line numbers
       .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '<email>')
       .replace(/@\w{1,15}/g, '@<user>')
       .replace(/#[^\s#]+/gu, '#<tag>')
       .replace(/\/\w{1,15}\/status\//g, '/<user>/status/')
       .replace(/\d{5,}/g, '<id>')
-      .slice(0, 300);
+      .replace(/(["'`“‘])[^"'`”’]{0,200}(["'`”’])/g, '<text>')
+      .replace(/\b(bearer|basic)\s+\S+/gi, '$1 <secret>')
+      .replace(/\b([\w-]*(?:token|ct0|cookie|session|auth|key|csrf)[\w-]*)\s*[=:]\s*[^\s;,&]+/gi, '$1=<secret>')
+      .replace(/\b[A-Za-z0-9+/_-]{24,}={0,2}/g, '<secret>')
+      .replace(/(?:[A-Za-z]:)?(?:[\\/][\w .-]+){2,}[\\/]?/g, (m) => (m.startsWith('/<user>') ? m : '<path>'))
+      .slice(0, max);
   }
   // </debug-scrub>
-  const debugLog = (...a) => {
-    const d = new Date();
-    const clock = `${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')}.${Math.floor(d.getMilliseconds() / 100)}`;
-    debugLines.push(`${clock} ${((d - debugT0) / 1000).toFixed(1).padStart(7)}s ${a.map(debugScrub).join(' ')}`);
-    if (debugLines.length > DEBUG_MAX) debugLines.splice(0, debugLines.length - DEBUG_MAX);
-    if (debugOn) console.info('[X Scroll Mode]', ...a);
-  };
-  debugLog('started', { late: Object.hasOwn(window, '__INITIAL_STATE__'), sw: !!navigator.serviceWorker?.controller, page: document.readyState });
+  // An error as { name, msg, at }: a short scrubbed message and up to three
+  // line:column frames, with function names only when they are plain identifiers.
+  function diagError(e) {
+    if (e == null) return undefined;
+    const name = typeof e?.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : typeof e === 'string' ? 'Message' : 'Error';
+    const msg = debugScrub(typeof e === 'string' ? e : e?.message ?? '', 160);
+    const at = typeof e?.stack === 'string'
+      ? e.stack.split('\n').map((l) => {
+        const pos = l.match(/:(\d+):(\d+)\)?\s*$/);
+        if (!pos) return '';
+        const fn = (l.match(/^\s*(?:at\s+)?([A-Za-z_$][\w$.]{0,40})[\s@(]/) ?? [])[1];
+        return `${fn && fn !== 'at' ? `${fn} ` : ''}${pos[1]}:${pos[2]}`;
+      }).filter(Boolean).slice(0, 3).join(' < ')
+      : '';
+    return { name, ...(msg && { msg }), ...(at && { at }) };
+  }
+  function diagValue(type, v) {
+    if (Array.isArray(type)) return type.includes(v) ? v : undefined;
+    switch (type) {
+      case 'b': return typeof v === 'boolean' ? v : undefined;
+      case 'i': return Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, Math.round(v))) : undefined;
+      case 'n': return Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, Math.round(v * 1000) / 1000)) : undefined;
+      case 'ms': return Number.isFinite(v) ? Math.max(0, Math.min(1e9, Math.round(v))) : undefined;
+      case 'tok': return typeof v === 'string' && /^[A-Za-z][\w#.-]{0,39}$/.test(v) && !/\d{3,}/.test(v) ? v : undefined;
+      case 'err': return v == null ? undefined : diagError(v);
+      default: return undefined;
+    }
+  }
+  // Allowlisted fields only. Returns [clean data, number of fields dropped].
+  function diagClean(fields, data) {
+    if (data == null || typeof data !== 'object' || Array.isArray(data)) return [{}, data == null ? 0 : 1];
+    const out = {};
+    let dropped = 0;
+    for (const k of Object.keys(data).slice(0, 40)) {
+      if (data[k] === undefined) continue;
+      const v = Object.hasOwn(fields, k) ? diagValue(fields[k], data[k]) : undefined;
+      if (v === undefined) dropped++;
+      else out[k] = v;
+    }
+    return [out, dropped];
+  }
+  function diagLine(r) {
+    const refs = [r.viewer, r.clip, r.operation].filter(Boolean).join(' ');
+    return `#${r.seq} +${(r.elapsedMs / 1000).toFixed(3)}s ${r.level.toUpperCase()} ${r.event}${refs ? ` [${refs}]` : ''}${r.data ? ` ${JSON.stringify(r.data)}` : ''}`
+      + `${r.count > 1 ? ` ×${r.count} (last +${(r.lastMs / 1000).toFixed(3)}s)` : ''}${r.truncated ? ' (data truncated)' : ''}`;
+  }
+  function createDiag({ now, out = () => {}, onExpire = () => {}, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) } } = {}) {
+    const t0 = now();
+    const ms = () => Math.max(0, Math.round(now() - t0));
+    const c = () => ({ recorded: 0, aggregated: 0, rejectedEvents: 0, rejectedFields: 0, truncated: 0, belowMode: 0, late: 0, internal: 0,
+      evicted: { debug: 0, info: 0, warn: 0, error: 0 }, keptDropped: 0 });
+    const s = {
+      mode: 'standard', lim: DIAG_LIMITS.standard, buf: [], head: 0, bytes: 0, kept: [], keptBytes: 0, seq: 0, counters: c(), rejectedNames: new Map(),
+      agg: new Map(), open: new Map(), byKey: new Map(), opLog: [], opSeq: 0, clips: new WeakMap(), clipSeq: 0, viewerSeq: 0, viewer: null, clip: null,
+      marks: 0, detail: null, capture: null, expire: null, busy: false, clearedAt: 0,
+    };
+    const live = () => s.buf.length - s.head;
+    function evict() {
+      while (live() > s.lim.events || s.bytes > s.lim.bytes) {
+        const r = s.buf[s.head];
+        s.buf[s.head++] = undefined;
+        s.bytes -= r._b;
+        if (s.capture && r.seq >= s.capture.fromSeq && r.seq <= s.capture.toSeq) continue; // still in the capture
+        if (r.level === 'warn' || r.level === 'error') {
+          s.kept.push(r);
+          s.keptBytes += r._b;
+          while (s.kept.length > DIAG_LIMITS.keep.events || s.keptBytes > DIAG_LIMITS.keep.bytes) {
+            const k = s.kept.shift();
+            s.keptBytes -= k._b;
+            s.counters.evicted[k.level]++;
+            s.counters.keptDropped++;
+          }
+        } else s.counters.evicted[r.level]++;
+      }
+      if (s.head > 1024 && s.head * 2 > s.buf.length) { s.buf = s.buf.slice(s.head); s.head = 0; }
+    }
+    // Record one event. Never throws into the caller.
+    function ev(name, data, o = {}) {
+      if (s.busy) return null; // no recursion
+      s.busy = true;
+      try {
+        const spec = Object.hasOwn(DIAG_EVENTS, name) ? DIAG_EVENTS[name] : null;
+        if (!spec) {
+          s.counters.rejectedEvents++;
+          const key = typeof name === 'string' && /^[a-z_.]{1,40}$/.test(name) ? name : '(invalid)';
+          if (s.rejectedNames.size < 16 || s.rejectedNames.has(key)) s.rejectedNames.set(key, (s.rejectedNames.get(key) ?? 0) + 1);
+          return null;
+        }
+        const [level, area, fields, flags = ''] = spec;
+        if (flags.includes('d') && s.mode !== 'detailed') { s.counters.belowMode++; return null; }
+        const [clean, dropped] = diagClean(fields, data);
+        s.counters.rejectedFields += dropped;
+        const at = ms();
+        const viewer = o.viewer === undefined ? s.viewer : o.viewer;
+        const clip = o.clip === undefined ? s.clip : o.clip;
+        const operation = o.op ?? null;
+        const lv = DIAG_LEVELS.includes(o.level) ? o.level : level;
+        const hasData = Object.keys(clean).length > 0;
+        let sig = null;
+        if (flags.includes('a')) {
+          sig = `${name}|${lv}|${viewer}|${clip}|${operation}|${hasData ? JSON.stringify(clean) : ''}`;
+          const prev = s.agg.get(sig);
+          if (prev && at - prev.last <= DIAG_LIMITS.aggMs && live() && prev.r.seq >= s.buf[s.head].seq) {
+            prev.r.count = (prev.r.count ?? 1) + 1;
+            prev.r.lastMs = prev.last = at;
+            s.counters.aggregated++;
+            return prev.r;
+          }
+        }
+        const r = { seq: ++s.seq, elapsedMs: at, level: lv, area, event: name };
+        if (viewer) r.viewer = viewer;
+        if (clip) r.clip = clip;
+        if (operation) r.operation = operation;
+        if (hasData) r.data = clean;
+        let b = JSON.stringify(r).length + (sig ? 48 : 0);
+        if (b > DIAG_LIMITS.eventBytes) { delete r.data; r.truncated = true; s.counters.truncated++; b = JSON.stringify(r).length; }
+        Object.defineProperty(r, '_b', { value: b }); // not enumerable: never exported
+        if (sig) {
+          s.agg.delete(sig);
+          s.agg.set(sig, { r, last: at });
+          if (s.agg.size > DIAG_LIMITS.agg) for (const [k, x] of s.agg) if (at - x.last > DIAG_LIMITS.aggMs) s.agg.delete(k);
+          while (s.agg.size > DIAG_LIMITS.agg) s.agg.delete(s.agg.keys().next().value);
+        }
+        s.buf.push(r);
+        s.bytes += b;
+        s.counters.recorded++;
+        evict();
+        try { out(r, diagLine(r)); } catch { s.counters.internal++; }
+        return r;
+      } catch {
+        s.counters.internal++;
+        return null;
+      } finally { s.busy = false; }
+    }
+    // ----- operations: one start, exactly one end -----
+    function op(kind, data = {}, { key = null, timeoutMs = 0 } = {}) {
+      const h = { ref: `op${++s.opSeq}`, kind, key, t0: now(), done: false, timer: null, poll: null, source: undefined, clip: s.clip, viewer: s.viewer, startSeq: 0 };
+      try {
+        if (key) {
+          const prev = s.byKey.get(key);
+          if (prev && !prev.done) end(prev, 'canceled', { reason: 'superseded' });
+          s.byKey.set(key, h);
+        }
+        s.open.set(h.ref, h);
+        if (s.open.size > DIAG_LIMITS.ops) end(s.open.values().next().value, 'canceled', { reason: 'evicted' });
+        const st = ev('op.start', { kind, ...data }, { op: h.ref });
+        h.startSeq = st?.seq ?? 0;
+        h.source = st?.data?.source;
+        if (timeoutMs > 0) h.timer = timers.set(() => end(h, 'timeout'), timeoutMs);
+      } catch { s.counters.internal++; }
+      h.end = (outcome, d) => end(h, outcome, d);
+      // Poll check() every `every` ms until it holds (succeeded) or the deadline passes (timeout = not confirmed).
+      h.confirm = (check, deadlineMs, every = 100, onOk) => {
+        const until = now() + deadlineMs;
+        const tick = () => {
+          h.poll = null;
+          if (h.done) return;
+          let ok = false;
+          try { ok = check(); } catch (e) { end(h, 'failed', { reason: 'error', err: e }); return; }
+          if (h.done) return; // the check ended it
+          if (ok) { try { onOk?.(); } catch { /* the outcome stands */ } end(h, 'succeeded', { reason: 'confirmed', ...(typeof ok === 'object' ? ok : {}) }); }
+          else if (now() >= until) end(h, 'timeout');
+          else try { h.poll = timers.set(tick, every); } catch { s.counters.internal++; }
+        };
+        try { h.poll = timers.set(tick, every); } catch { s.counters.internal++; }
+        return h;
+      };
+      return h;
+    }
+    function end(h, outcome, d = {}) {
+      try {
+        if (!h) return false;
+        if (h.done) { s.counters.late++; ev('op.late', { kind: h.kind, outcome }, { op: h.ref }); return false; }
+        h.done = true;
+        if (h.timer) timers.clear(h.timer);
+        if (h.poll) timers.clear(h.poll);
+        s.open.delete(h.ref);
+        if (h.key && s.byKey.get(h.key) === h) s.byKey.delete(h.key);
+        const took = Math.max(0, now() - h.t0);
+        const level = outcome === 'failed' || outcome === 'timeout' ? 'warn' : 'info';
+        const r = ev('op.end', { kind: h.kind, outcome, ms: took, ...d }, { op: h.ref, level });
+        const clean = r?.data ?? {}; // the log keeps the allowlisted values only
+        s.opLog.push({ operation: h.ref, kind: clean.kind ?? 'unknown', ...(h.source && { source: h.source }), outcome: clean.outcome ?? 'unknown', ...(clean.reason && { reason: clean.reason }), ms: Math.round(took),
+          startSeq: h.startSeq, endSeq: r?.seq ?? 0, ...(h.viewer && { viewer: h.viewer }), ...(h.clip && { clipFrom: h.clip }), ...(s.clip && { clipTo: s.clip }) });
+        if (s.opLog.length > DIAG_LIMITS.opLog) s.opLog.shift();
+        return true;
+      } catch { s.counters.internal++; return false; }
+    }
+    function cancelAll(reason = 'teardown', quiet = false) {
+      for (const h of [...s.open.values()]) {
+        if (quiet) { h.done = true; if (h.timer) timers.clear(h.timer); if (h.poll) timers.clear(h.poll); } else end(h, 'canceled', { reason });
+      }
+      s.open.clear();
+      s.byKey.clear();
+    }
+    // ----- temporary references: counters per page, never X ids or anything derived from them -----
+    // A clip is the video element on screen (held weakly, so no element is kept alive).
+    function clipRef(media) {
+      if (!media || typeof media !== 'object') { s.clip = null; return null; }
+      let ref = s.clips.get(media);
+      if (!ref) s.clips.set(media, (ref = `c${++s.clipSeq}`));
+      s.clip = ref;
+      return ref;
+    }
+    function viewerStart() { s.viewer = `v${++s.viewerSeq}`; s.clip = null; return s.viewer; }
+    function viewerEnd() { s.viewer = null; s.clip = null; }
+    // ----- recording modes -----
+    function startDetailed() {
+      if (s.mode === 'detailed') return false;
+      if (s.expire) timers.clear(s.expire);
+      s.mode = 'detailed';
+      s.lim = DIAG_LIMITS.detailed;
+      s.capture = null; // a new recording replaces the last one
+      s.detail = { fromSeq: s.seq + 1, startMs: ms() };
+      ev('diag.recording', { mode: 'detailed', change: 'start' });
+      try { s.expire = timers.set(() => { stopDetailed(true); try { onExpire(); } catch { s.counters.internal++; } }, DIAG_LIMITS.detailed.ms); } catch { s.counters.internal++; }
+      return true;
+    }
+    function stopDetailed(expired = false) {
+      if (s.mode !== 'detailed') return false;
+      if (s.expire) timers.clear(s.expire);
+      s.expire = null;
+      ev('diag.recording', { mode: 'standard', change: expired ? 'expired' : 'stop' });
+      const events = s.buf.slice(s.head).filter((r) => r.seq >= s.detail.fromSeq);
+      s.capture = { fromSeq: s.detail.fromSeq, toSeq: s.seq, startMs: s.detail.startMs, endMs: ms(), ended: expired ? 'expired' : 'stopped', events,
+        bytes: events.reduce((n, r) => n + r._b, 0) };
+      s.detail = null;
+      s.mode = 'standard';
+      s.lim = DIAG_LIMITS.standard;
+      evict(); // the capture keeps what standard recording no longer holds
+      return true;
+    }
+    function mark() { s.marks++; return ev('diag.mark', { n: s.marks }); }
+    // Clear: every captured event and all correlation state; settings untouched.
+    function clear() {
+      cancelAll('cleared', true);
+      Object.assign(s, { buf: [], head: 0, bytes: 0, kept: [], keptBytes: 0, counters: c(), opLog: [], capture: null, marks: 0, clearedAt: ms() });
+      s.agg.clear();
+      s.rejectedNames.clear();
+      s.clips = new WeakMap();
+      s.clip = null;
+      if (s.detail) s.detail = { fromSeq: s.seq + 1, startMs: ms() };
+      ev('diag.cleared');
+    }
+    // One coherent copy of everything, for Help, copy and save.
+    function snapshot(extra = {}) {
+      const strip = (r) => ({ ...r, ...(r.data && { data: { ...r.data } }) });
+      const seen = new Set();
+      const all = [...(s.capture?.events ?? []), ...s.kept, ...s.buf.slice(s.head)].filter((r) => r && !seen.has(r.seq) && seen.add(r.seq)).sort((a, b) => a.seq - b.seq).map(strip);
+      return {
+        schema: DIAG_SCHEMA,
+        ...extra,
+        recording: {
+          mode: s.mode, elapsedMs: ms(), clearedAtMs: s.clearedAt,
+          ...(s.detail && { detailed: { startMs: s.detail.startMs, fromSeq: s.detail.fromSeq, endsInMs: Math.max(0, DIAG_LIMITS.detailed.ms - (ms() - s.detail.startMs)) } }),
+          ...(s.capture && { capture: { fromSeq: s.capture.fromSeq, toSeq: s.capture.toSeq, startMs: s.capture.startMs, endMs: s.capture.endMs, ended: s.capture.ended, events: s.capture.events.length, bytes: s.capture.bytes } }),
+          limits: { standard: DIAG_LIMITS.standard, detailed: DIAG_LIMITS.detailed, eventBytes: DIAG_LIMITS.eventBytes, keep: DIAG_LIMITS.keep },
+          usage: { events: live(), bytes: s.bytes, kept: s.kept.length, keptBytes: s.keptBytes, openOps: s.open.size, aggSlots: s.agg.size },
+          counters: { ...s.counters, evicted: { ...s.counters.evicted }, rejectedNames: Object.fromEntries(s.rejectedNames) },
+        },
+        operations: { open: [...s.open.values()].map((h) => ({ operation: h.ref, kind: h.kind, ageMs: Math.round(now() - h.t0) })), done: s.opLog.map((o) => ({ ...o })) },
+        events: all,
+      };
+    }
+    return {
+      ev, op, cancelAll, clipRef, viewerStart, viewerEnd, startDetailed, stopDetailed, mark, clear, snapshot,
+      get mode() { return s.mode; }, get clip() { return s.clip; }, get viewer() { return s.viewer; },
+      detailEndsIn: () => (s.detail ? Math.max(0, DIAG_LIMITS.detailed.ms - (ms() - s.detail.startMs)) : 0),
+      stats: () => ({ events: live(), bytes: s.bytes, kept: s.kept.length, open: s.open.size, agg: s.agg.size, byKey: s.byKey.size, opLog: s.opLog.length, capture: s.capture?.events.length ?? 0 }),
+    };
+  }
+  // Symptom summary: what the timeline shows, never a cause it can't show.
+  const DIAG_STAGE_NAMES = [['requested', 'navigation requested'], ['viewer', 'viewer updated'], ['attached', 'media attached'],
+    ['source', 'source available'], ['loading', 'loading'], ['progress', 'playback progress']];
+  const DIAG_TROUBLE = ['playback.start_timeout', 'playback.no_progress', 'playback.error', 'playback.hidden'];
+  function diagSummary(snap) {
+    const ev = snap.events;
+    const out = [];
+    const troubled = [...new Set(ev.filter((r) => r.clip && DIAG_TROUBLE.includes(r.event)).map((r) => r.clip))].slice(-3);
+    for (const clip of troubled) {
+      const of = ev.filter((r) => r.clip === clip);
+      const first = (pred) => of.find(pred);
+      const nav = snap.operations.done.find((o) => o.clipTo === clip && ['nav.step', 'feed.switch', 'feed.open'].includes(o.kind) && o.outcome === 'succeeded');
+      const stages = {
+        requested: nav ? { seq: nav.startSeq, what: `${nav.kind} ${nav.operation}` } : null,
+        viewer: first((r) => r.event === 'viewer.clip'),
+        attached: first((r) => r.event === 'playback.attach'),
+        source: first((r) => r.event === 'playback.stage' && r.data?.stage === 'source'),
+        loading: first((r) => r.event === 'playback.stage' && ['metadata', 'data'].includes(r.data?.stage)),
+        progress: first((r) => r.event === 'playback.stage' && r.data?.stage === 'progress'),
+      };
+      let last = null;
+      let next = null;
+      for (const [k, label] of DIAG_STAGE_NAMES) {
+        if (stages[k]) last = [label, stages[k].seq];
+        else if (k !== 'requested' && !next) next = label;
+      }
+      const trouble = of.filter((r) => DIAG_TROUBLE.includes(r.event));
+      const t = trouble[0];
+      const st = t.data?.ready !== undefined ? ` (readyState ${t.data.ready ?? '?'}, networkState ${t.data.net ?? '?'}, ${t.data.visible === false ? 'tab hidden' : 'tab visible'}${t.data.paused ? ', paused' : ''}${t.data.aheadMs !== undefined ? `, ${t.data.aheadMs} ms buffered ahead` : ''})` : '';
+      const rec = snap.operations.done.filter((o) => o.kind === 'recovery.reseek' && (o.clipFrom === clip));
+      const open = snap.operations.open.filter((o) => o.kind === 'recovery.reseek');
+      const recText = rec.length
+        ? rec.map((o) => `recovery ${o.operation} (#${o.startSeq}) → ${o.outcome}${o.outcome === 'timeout' ? ' (progress not confirmed)' : o.outcome === 'succeeded' ? ' (progress resumed)' : ''}${o.reason && o.reason !== 'confirmed' ? `, ${o.reason}` : ''} after ${o.ms} ms (#${o.endSeq})`).join('; ')
+        : open.length ? 'recovery in progress' : 'no recovery attempted';
+      out.push(`Clip ${clip}: last confirmed stage “${last ? last[0] : 'none'}”${last ? ` (#${last[1]})` : ''}; ${next ? `“${next}” not confirmed` : 'all stages reached'}; first problem ${t.event} #${t.seq}${st}${trouble.length > 1 ? `, ${trouble.length - 1} more` : ''}; ${recText}.`);
+    }
+    const ops = snap.operations.done.filter((o) => o.outcome === 'timeout' || o.outcome === 'failed');
+    const byKind = {};
+    for (const o of ops) (byKind[`${o.kind} ${o.outcome}${o.reason ? ` (${o.reason})` : ''}`] ??= []).push(o.endSeq);
+    for (const [k, seqs] of Object.entries(byKind)) out.push(`${k}: ${seqs.length}× (#${seqs.slice(-3).join(', #')})${k.includes('timeout') ? ': outcome not confirmed in time' : ''}.`);
+    const bad = {};
+    for (const r of ev) if ((r.level === 'error' || r.level === 'warn') && r.event !== 'op.end' && !DIAG_TROUBLE.includes(r.event)) (bad[`${r.event}${r.data?.code ? ` ${r.data.code}` : ''}`] ??= []).push(r.seq);
+    for (const [k, seqs] of Object.entries(bad)) out.push(`${k}: ${seqs.length} record${seqs.length > 1 ? 's' : ''} (#${seqs[0]}${seqs.length > 1 ? ` … #${seqs.at(-1)}` : ''}).`);
+    const lost = snap.recording.counters.evicted.warn + snap.recording.counters.evicted.error;
+    if (lost) out.push(`${lost} older warning or error record${lost > 1 ? 's' : ''} no longer held (limits).`);
+    if (!out.length) out.push('No playback problems, warnings, errors or unconfirmed operations recorded.');
+    out.push('Symptoms only: what happened in the page, not its cause (network, decoder or X).');
+    return out;
+  }
+  function diagText(snap) {
+    const r = snap.recording;
+    const kb = (b) => `${Math.round(b / 102.4) / 10} KiB`;
+    const head = [
+      `X Vibe Scroll diagnostic report · schema ${snap.schema} · app ${snap.app?.version} · ${snap.app?.runtime}`,
+      `environment: ${Object.entries(snap.env ?? {}).map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}`,
+      `recording: ${r.mode}${r.detailed ? ` (detailed since +${(r.detailed.startMs / 1000).toFixed(1)}s, stops in ${Math.round(r.detailed.endsInMs / 1000)} s)` : ''} · covers +${(r.clearedAtMs / 1000).toFixed(1)}s to +${(r.elapsedMs / 1000).toFixed(1)}s of this page`
+        + `${r.capture ? ` · detailed capture #${r.capture.fromSeq}–#${r.capture.toSeq} (+${(r.capture.startMs / 1000).toFixed(1)}s to +${(r.capture.endMs / 1000).toFixed(1)}s, ${r.capture.ended})` : ''}`,
+      `buffer: ${r.usage.events} events, ${kb(r.usage.bytes)} of ${r.mode === 'detailed' ? `${r.limits.detailed.events} / ${kb(r.limits.detailed.bytes)}` : `${r.limits.standard.events} / ${kb(r.limits.standard.bytes)}`} · kept warnings ${r.usage.kept}`,
+      `counters: recorded ${r.counters.recorded} · aggregated ${r.counters.aggregated} · evicted ${JSON.stringify(r.counters.evicted)} · rejected events ${r.counters.rejectedEvents} · rejected fields ${r.counters.rejectedFields} · truncated ${r.counters.truncated} · late outcomes ${r.counters.late} · not in this mode ${r.counters.belowMode} · recorder faults ${r.counters.internal}`,
+      `state: ${JSON.stringify(snap.state ?? {})}`,
+      'summary:',
+      ...snap.summary.map((l) => `  - ${l}`),
+      `operations (open ${snap.operations.open.length}, last ${snap.operations.done.length} finished):`,
+      ...snap.operations.open.map((o) => `  ${o.operation} ${o.kind} open ${o.ageMs} ms`),
+      ...snap.operations.done.slice(-30).map((o) => `  ${o.operation} ${o.kind}${o.source ? ` (${o.source})` : ''} → ${o.outcome}${o.reason ? ` ${o.reason}` : ''} ${o.ms} ms #${o.startSeq}–#${o.endSeq}${o.clipFrom || o.clipTo ? ` ${o.clipFrom ?? '-'}→${o.clipTo ?? '-'}` : ''}`),
+      `timeline (${snap.events.length} events, oldest first):`,
+    ];
+    return [...head, ...snap.events.map((e) => `  ${diagLine(e)}`)].join('\n');
+  }
+  // </diag>
+  // Console mirror: the same sanitized line. Warnings and errors always (as
+  // before); the rest only with localStorage['x-vibe-scroll:debug'] = '1'.
+  const debugOn = (() => { try { return localStorage.getItem('x-vibe-scroll:debug') === '1'; } catch { return false; } })();
+  let onDetailEnd = () => {}; // Help sets it: says so when a detailed recording ends by itself
+  const diag = createDiag({
+    now: () => performance.now(),
+    onExpire: () => onDetailEnd(),
+    out: (r, text) => {
+      if (r.level === 'warn' || r.level === 'error') console.warn('[X Scroll Mode]', text);
+      else if (debugOn) console.info('[X Scroll Mode]', text);
+    },
+  });
+  const extensionRuntime = window.__xvsRuntime === 'extension';
+  if (extensionRuntime) delete window.__xvsRuntime;
+  const RUNTIME = extensionRuntime ? 'extension' : /^userscript/.test(runtimeHint) ? 'userscript' : 'unknown';
+  const MANAGER = RUNTIME === 'userscript' ? (runtimeHint.slice(11).match(/^[A-Za-z][\w ]{0,23}$/)?.[0] ?? 'unknown') : undefined;
+  diag.ev('lifecycle.init', { late: Object.hasOwn(window, '__INITIAL_STATE__'), sw: !!navigator.serviceWorker?.controller, ready: document.readyState, runtime: RUNTIME });
 
   // Names taken from X's code. Check here first when X changes.
   const X = {
@@ -146,7 +597,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.1'; // keep in step with @version
+  const VERSION = '1.1.2'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -158,7 +609,8 @@
   // X's rebuilt web client (2026-12): no Redux store, and its viewer works on
   // desktop without switches; the feed comes from the ?source= of the address.
   const rebuiltClient = () => !!document.querySelector('script[src*="/x-web/"], [data-immersive-viewer]');
-  const warn = (...args) => { debugLog('warn', ...args); console.warn(TAG, ...args); };
+  // A problem worth a line in the Debug log: a code from DIAG_WARNINGS and the error, if any.
+  const warn = (code, e) => diag.ev('app.warning', { code, err: e });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const fiberOf = (node) => {
@@ -208,7 +660,7 @@
     if (Number.isFinite(saved.capH) && saved.capH >= 40) settings.capH = saved.capH;
   } catch { /* storage unavailable */ }
   function saveSettings() {
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage unavailable */ }
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { diag.ev('storage.write_failed', { key: 'settings', err: e }); }
   }
 
   // Power off (Shift+X or the power button under the hide button) keeps the
@@ -347,7 +799,7 @@
       width.on();
       active = true;
       if (Object.hasOwn(window, '__INITIAL_STATE__')) {
-        warn('Loaded after X started; reopening the feed.');
+        warn('late_start');
         lateFeed = location.href;
       } else {
         let value;
@@ -356,7 +808,7 @@
           enumerable: true,
           get: () => value,
           set(next) {
-            try { flags.on(next?.featureSwitch, flagsFor(urlMode())); } catch (e) { warn('Could not switch the feed on at load:', e.message); }
+            try { flags.on(next?.featureSwitch, flagsFor(urlMode())); } catch (e) { warn('late_switch', e); }
             value = next;
             // restore a plain data property
             Object.defineProperty(window, '__INITIAL_STATE__', { value: next, writable: true, configurable: true, enumerable: true });
@@ -364,7 +816,7 @@
         });
       }
     } catch (e) {
-      warn('Could not prepare the feed for this reload:', e.message);
+      warn('late_prepare', e);
     }
   } else if (Object.hasOwn(window, '__INITIAL_STATE__')) {
     // Started late, and X may already have sent a reload in the feed to the
@@ -372,7 +824,7 @@
     try {
       const nav = new URL(performance.getEntriesByType('navigation')[0]?.name ?? '');
       if (nav.origin === location.origin && viewerPath.test(nav.pathname) && location.pathname === nav.pathname.replace(/\/mediaViewer\/?$/i, '')) {
-        warn('Loaded after X started; reopening the feed.');
+        warn('late_start');
         lateFeed = nav.href;
       }
     } catch { /* no load address */ }
@@ -1829,7 +2281,7 @@
       this.communities = new Set(); // related Communities already searched this session
       this.auto = []; // auto search tags from the taste meter: [{ w, weight, since }]
       this.autoAt = 0;
-      if (old) this.save();
+      if (old) { diag.ev('storage.migrated', { key: 'tailored', from: Number.isFinite(saved.v) ? saved.v : 1, to: 2 }); this.save(); }
     },
     // ----- Saved choices, shared by every x.com tab -----
     choicesNow() {
@@ -1926,7 +2378,7 @@
       if (another || !v || (v.sig !== sig && now - v.seen > 20000)) {
         const pick = branchDirection(mix, another && v ? [...v.pick.tried, v.pick.name] : [], another ? Math.random() : null);
         branchView = { sig, pick, seen: now };
-        if (another) debugLog('branch preview', 'another');
+        if (another) diag.ev('taste.branch_preview', { another: true });
       } else v.seen = now;
       return branchView.pick;
     },
@@ -1960,7 +2412,6 @@
         return null;
       }
       try { if (session) sessionStorage.setItem(BRANCH_SESSION_KEY, session); } catch { /* no room: your saved choices still come back */ }
-      debugLog('branch on', pick.name);
       this.forget(true);
       for (const q of pick.searches) xSearch.forTopic(q, `branch:${q}`, true);
       return pick;
@@ -1982,7 +2433,6 @@
         if (session) sessionStorage.setItem(SESSION_KEY, session);
         else sessionStorage.removeItem(SESSION_KEY);
       } catch { /* storage unavailable */ }
-      debugLog('branch off');
       this.forget(true, true);
       return true;
     },
@@ -2028,7 +2478,6 @@
           v: 2, ...entry.choices, profileName: entry.name, profileSwitch: crypto.randomUUID(),
         }));
       } catch { return false; }
-      debugLog('profile applied', preset && !savedProfiles().some((item) => item.name === name) ? `preset ${name}` : 'own');
       this.forget(true);
       return true;
     },
@@ -2135,7 +2584,7 @@
       this.syncSaved();
       try {
         sessionStorage.setItem(SESSION_KEY, JSON.stringify({ v: 2, profileSwitch: this.profileSwitch, at: this.lastActivity, profile: XVSProfile.toJSON(this.profile), seeded: [...this.seeded].slice(-3000) }));
-      } catch { /* storage unavailable */ }
+      } catch (e) { diag.ev('storage.write_failed', { key: 'session', err: e }); }
       try { ui.refreshTaste(); } catch { /* the UI isn't built yet (posts seeded at start) */ }
     },
     // Clear Tailored data: saved choices, Mix, search queue and timing, and
@@ -2171,6 +2620,7 @@
     },
     failed: false,
     fail(e) {
+      diag.ev('tailored.fallback', { err: e });
       if (this.failed) return;
       this.failed = true;
       toast('Tailored: X’s feed changed, playing X’s order', e?.message ?? String(e));
@@ -2310,11 +2760,13 @@
         const groups = (this.groups = XVSInfer.build([...this.pool.values()].map((it) => it.rec), this.corpus, this.profile.hidden));
         // Only your list: one clip per page, so the next one is picked by your strongest tags right after each swipe
         const slots = own ? 1 : Math.min(page.length, SHORT_PAGE);
+        const composeAt = performance.now();
         const { order, explore } = XVSCompose.compose({
           candidates, recent: this.recent, shown: replay ? new Set() : this.shown, profile: this.profile, corpus: this.corpus,
           now: Date.now(), pageSize: page.length, slots, offset: this.served,
           opts: { ...XVSCompose.OPTS, ...exploreOpts(this.prefs.explore), own }, prefs: { bands: effectiveBands(this.prefs.bands), age: this.prefs.age }, groups,
         });
+        const composeMs = performance.now() - composeAt;
         this.searchCommunity(groups);
         order.forEach((r, i) => this.why.set(r.id, explore?.[i] ? 'x' : replay ? 'replay' : 'ranked'));
         if (this.why.size > 600) this.why = new Map([...this.why].slice(-300));
@@ -2327,9 +2779,20 @@
         this.stats.pages++;
         this.stats.relevantInPool = inPool;
         this.stats.relevantServed += served;
-        debugLog('Tailored page', {
-          fromX: page.length, fromCache: order.filter((r) => !Number.isFinite(r.xRank)).length, pool: this.pool.size,
-          closeInPool: inPool, closeServed: served, slots: order.length, explicit: this.profile.feedbacks, passive: this.profile.likes,
+        // why pool clips were not candidates (counts by category)
+        const out = { shown: 0, liked: 0, repeatMedia: 0, notOwn: 0 };
+        for (const it of this.pool.values()) {
+          if (this.shown.has(it.rec.id)) out.shown++;
+          else if (it.liked) out.liked++;
+          else if ((it.media ?? []).some((m) => this.shownMedia.has(m) || this.likedMedia.has(m))) out.repeatMedia++;
+          else if (own && !it.mine) out.notOwn++;
+        }
+        const picks = order.map((r, i) => (explore?.[i] ? 'x' : replay ? 'replay' : 'ranked'));
+        diag.ev('tailored.compose', {
+          fromX: page.length, fromCache: order.filter((r) => !Number.isFinite(r.xRank)).length, pool: this.pool.size, servable: servable.length, ...out,
+          lengthOut: servable.length - candidates.length, closeInPool: inPool, closeServed: served, slots: order.length,
+          xPicks: picks.filter((k) => k === 'x').length, ranked: picks.filter((k) => k === 'ranked').length, replayed: picks.filter((k) => k === 'replay').length,
+          explicit: this.profile.feedbacks, passive: this.profile.likes, own, ms: composeMs,
         });
         for (const e of page) entries.splice(entries.indexOf(e), 1);
         order.forEach((rec, i) => {
@@ -2688,8 +3151,9 @@
     // visit's share only; the entry goes once none is left, passive signals
     // stay). On a later visit it is charged again and adds (reco/profile.js).
     more() {
+      const op = diag.op('taste.super_like');
       const it = this.current();
-      if (!it) return toast('Couldn’t tell which video is on screen');
+      if (!it) { op.end('failed', { reason: 'no_clip' }); return toast('Couldn’t tell which video is on screen'); }
       const id = String(it.rec.id);
       const undo = this.isMarked(id);
       const before = this.profile.posts.get(id);
@@ -2699,6 +3163,7 @@
       if (undo && this.profile.posts.get(id)?.explicit !== 'more') xSearch.drop(id);
       else if (!undo && !again) xSearch.forTopic(this.query(it), id);
       this.save();
+      op.end('succeeded', { undo, again });
       ui.pulseTailored('more');
       if (undo) toast('Taken back', '', 'more');
       else if (again) toast('Super Like again · a bit more', '', 'more');
@@ -2706,6 +3171,7 @@
     },
     // Less hides the creator; pressed again within 6 s it means the topic instead.
     less() {
+      const op = diag.op('taste.less');
       const prev = this.lastLess;
       if (prev && Date.now() - prev.at < 6000) {
         this.lastLess = null;
@@ -2714,16 +3180,18 @@
         xSearch.drop(prev.rec.id);
         if (prev.src) for (const word of this.topicWords(prev.src, 2)) if (!this.locked.includes(word)) this.lessWords = this.withTag(this.lessWords, word, 20);
         this.save();
+        op.end('succeeded', { topic: true });
         ui.noteDot('less');
         return toast('Topic instead', '', 'less');
       }
       const it = this.current();
-      if (!it) return toast('Couldn’t tell which video is on screen');
+      if (!it) { op.end('failed', { reason: 'no_clip' }); return toast('Couldn’t tell which video is on screen'); }
       XVSProfile.feedback(this.profile, it.rec, 'less-creator', this.corpus);
       if (/^\w{1,15}$/.test(it.handle)) this.hiddenNames[it.rec.creator] = it.handle;
       this.lastLess = { rec: it.rec, handle: it.handle, src: it.src, at: Date.now() };
       this.skipped.add(it.rec.id);
       this.save();
+      op.end('succeeded', { topic: false });
       ui.pulseTailored('less');
       ui.noteDot('less');
       toast('Hidden · − again: topic', '', 'less');
@@ -2741,6 +3209,34 @@
       step(1, 'hidden creator');
     },
   };
+  // Taste profile and branch changes as operations: one start, one outcome
+  // (from the method's own result), never the profile's name or tags.
+  {
+    const errReason = (msg) => (!msg ? null : /limit/i.test(msg) ? 'limit' : /name|taken|in use/i.test(msg) ? 'name' : /no longer|Nothing/i.test(msg) ? 'missing' : 'storage');
+    const ops = {
+      applyProfile: ['taste.profile_apply', (r) => (r ? null : 'other'), (name) => ({ origin: savedProfiles().some((p) => p.name === name) ? 'own' : 'preset' })],
+      saveProfile: ['taste.profile_save', errReason],
+      revertProfile: ['taste.profile_revert', errReason],
+      editProfile: ['taste.profile_edit', errReason],
+      applyBranch: ['taste.branch_on', (r) => (r ? null : 'other')],
+      leaveBranch: ['taste.branch_off', (r) => (r ? null : 'other')],
+      saveBranch: ['taste.branch_save', (r) => errReason(r?.error)],
+      resetSession: ['taste.reset_session', () => null],
+      clear: ['taste.clear', () => null],
+    };
+    for (const [m, [kind, failed, data]] of Object.entries(ops)) {
+      const fn = tailored[m];
+      tailored[m] = function (...args) {
+        const op = diag.op(kind, data ? (() => { try { return data(...args); } catch { return {}; } })() : {});
+        try {
+          const r = fn.apply(this, args);
+          const why = failed(r);
+          op.end(why ? 'failed' : 'succeeded', why ? { reason: why } : {});
+          return r;
+        } catch (e) { op.end('failed', { reason: 'error', err: e }); throw e; }
+      };
+    }
+  }
   // Algorithmic and Creator: posts and media already served in this feed are
   // taken out of X's next pages before they play, so they are never skipped
   // on screen (always: "fewer repeats"). More discovery on also moves clips
@@ -2762,7 +3258,7 @@
       if (value && typeof value === 'object') { repeatSeen.set(xhr, {}); repeats.filterPage(value); }
     } catch (e) {
       repeatSeen.set(xhr, { text: typeof value === 'string' ? value : undefined });
-      debugLog('Repeat filter skipped', { error: e.message });
+      diag.ev('feed.repeat_filter_failed', { err: e });
     }
     return value;
   }
@@ -2773,7 +3269,7 @@
     const hit = tailoredSeen.get(xhr);
     if (hit) return typeof value === 'string' ? hit.text ?? value : value;
     const isPage = FEED_PAGE.test(url) && inViewer() && urlMode() !== 'creator' && !settings.off;
-    if (FEED_PAGE.test(url) && !isPage) debugLog('Tailored page skipped', { viewer: inViewer(), mode: urlMode(), off: !!settings.off });
+    if (FEED_PAGE.test(url) && !isPage) diag.ev('tailored.page_skipped', { viewer: inViewer(), mode: urlMode(), off: !!settings.off });
     try {
       if (typeof value === 'string') {
         if (!isPage) {
@@ -2865,7 +3361,7 @@
       if (Number.isFinite(g?.blockedUntil)) this.d.blockedUntil = Math.max(this.d.blockedUntil, g.blockedUntil);
     },
     gateOut() {
-      try { localStorage.setItem(GATE_KEY, JSON.stringify({ last: Number.isFinite(this.d.last) ? this.d.last : null, blockedUntil: this.d.blockedUntil })); } catch { /* storage unavailable */ }
+      try { localStorage.setItem(GATE_KEY, JSON.stringify({ last: Number.isFinite(this.d.last) ? this.d.last : null, blockedUntil: this.d.blockedUntil })); } catch (e) { diag.ev('storage.write_failed', { key: 'gate', err: e }); }
     },
     // A supported topic: owner = the post or tag that supports it.
     forTopic(query, owner, byUser, support = 1) { if (query) { this.gateIn(); this.run(XVSDiscover.add(this.d, { query, owner: owner ?? query, byUser: !!byUser, support }, Date.now())); } },
@@ -2895,10 +3391,17 @@
       const ctl = (this.ctl = new AbortController());
       const d = this.d;
       let res = { ok: false, status: 0 };
+      // what kind of search (never its words): the owner's kind
+      const category = /^\d+$/.test(job.owner ?? '') ? 'post' : (String(job.owner ?? '').match(/^(tag|branch|long|community|auto|top|suggestion)\b/)?.[1] ?? 'other');
+      const op = diag.op('discovery.search', { category, page: job.cursor ? 'next' : 'first', words: job.query.split(' OR ').length });
+      let why = 'error';
       try {
+        why = 'meta';
         const { id, features, bearer } = await this.getMeta();
         const csrf = document.cookie.match(/(?:^|; )ct0=([^;]+)/)?.[1];
+        why = 'signed_out';
         if (!csrf) throw new Error('not signed in');
+        why = 'error';
         const variables = { rawQuery: this.fresh(job.query), count: 20, querySource: 'typed_query', product: 'Media', ...(job.cursor && { cursor: job.cursor }) };
         const r = await nativeFetch.call(window, `/i/api/graphql/${id}/SearchTimeline`, {
           method: 'POST',
@@ -2907,9 +3410,14 @@
           headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'x-csrf-token': csrf, 'x-twitter-auth-type': 'OAuth2Session', 'x-twitter-active-user': 'yes' },
           body: JSON.stringify({ variables, features, queryId: id }),
         });
-        if (!r.ok) { res = { ok: false, status: r.status, retryAfter: retryMs(r) }; throw new Error(`search answered ${r.status}`); }
+        if (!r.ok) {
+          res = { ok: false, status: r.status, retryAfter: retryMs(r) };
+          why = 'http';
+          if (res.retryAfter || r.status === 429) diag.ev('discovery.backoff', { status: r.status, waitMs: res.retryAfter });
+          throw new Error(`search answered ${r.status}`);
+        }
         const json = await r.json();
-        if (d !== this.d || !XVSDiscover.current(d, job)) { res = { ok: true }; return; } // dropped meanwhile: results discarded
+        if (d !== this.d || !XVSDiscover.current(d, job)) { res = { ok: true }; op.end('canceled', { reason: 'dropped' }); return; } // dropped meanwhile: results discarded
         const before = new Set(tailored.pool.keys());
         tailored.capture(json);
         tailored.claim(json); // found by your own search: eligible for Your taste's own list
@@ -2918,11 +3426,11 @@
         const long = isLongQuery(job.query) ? fresh.filter((k) => XVSRank.fitsLength(tailored.pool.get(k)?.rec.dur, tailored.prefs.bands) && tailored.pool.get(k)?.rec.dur > 0).length : null;
         const found = long ?? fresh.length;
         res = { ok: true, cursor: bottomCursor(json), found };
-        debugLog('Tailored search', { words: job.query.split(' OR ').length, next: !!job.cursor, found, ...(long !== null && { long, new: fresh.length }), pool: tailored.pool.size, queued: d.queue.length });
+        op.end('succeeded', { found, fresh: fresh.length, pool: tailored.pool.size, queued: d.queue.length, status: r.status });
         if (found && !job.cursor) ui.noteDot('more');
       } catch (e) {
-        if (ctl.signal.aborted) res = { ok: false, aborted: true };
-        else if (!this.warned) { this.warned = true; warn('Tailored search failed:', e.message); }
+        if (ctl.signal.aborted) { res = { ok: false, aborted: true }; op.end('canceled', { reason: 'aborted' }); }
+        else op.end('failed', { reason: why, ...(res.status && { status: res.status }), ...(why !== 'http' && { err: e }) });
       } finally {
         XVSDiscover.done(d, job, res, Date.now());
         if (d === this.d) this.gateOut(); // a wait X asked for holds in every tab
@@ -2939,7 +3447,7 @@
       const textDesc = Object.getOwnPropertyDescriptor(proto, 'responseText');
       const respDesc = Object.getOwnPropertyDescriptor(proto, 'response');
       const nativeOpen = proto.open;
-      if (!textDesc?.get || !respDesc?.get || typeof nativeOpen !== 'function') return warn('Quality setting unavailable: XMLHttpRequest cannot be patched');
+      if (!textDesc?.get || !respDesc?.get || typeof nativeOpen !== 'function') return warn('quality_patch');
       const urls = new WeakMap();
       const cache = new WeakMap();
       const filtered = (xhr, value) => {
@@ -2954,7 +3462,7 @@
           if (!hit) rememberQualities(url, value);
           // not needed once the hls.js player is reachable
           if (!hlsReachable) out = pickVariant(value, settings.quality);
-        } catch (e) { warn('Could not apply the quality setting:', e.message); }
+        } catch (e) { warn('quality_apply', e); }
         cache.set(xhr, { source: value, quality: settings.quality, out });
         return out;
       };
@@ -3027,12 +3535,12 @@
           if (hls && (!hls.media || hls.media === video)) return remember(video, hls);
         }
       }
-    } catch (e) { warn('Looking for the video player failed:', e.message); }
+    } catch (e) { warn('player_lookup', e); }
     return null;
   }
   function remember(video, hls) {
     hlsFound.set(video, hls);
-    if (!hlsReachable) { hlsReachable = true; warn('Found X\'s video player; quality changes apply right away.'); }
+    if (!hlsReachable) { hlsReachable = true; diag.ev('playback.player_found'); }
     return hls;
   }
   const levelsOf = (hls) => hls.levels.map((l, i) => ({
@@ -3054,7 +3562,7 @@
     // (the flash on each new clip): loadLevel switches at the next segment.
     if ('loadLevel' in hls) hls.loadLevel = want; // never a flush: a flush mid-load could leave the picture blank
     else hls.currentLevel = want;
-    debugLog('quality', now, '→', want, v.readyState >= 2 ? 'next segment' : 'before start');
+    diag.ev('playback.quality', { from: now, to: want, started: v.readyState >= 2 });
     return true;
   }
   // Available heights and the one playing, for the menu.
@@ -3135,13 +3643,13 @@
       fs.isTrue = function (name) { return name === X.profileFlag || isTrue.call(this, name); };
       return;
     }
-    debugLog('rebuilt: featureSwitches not found');
+    warn('rebuilt_switch');
   }
 
   // Enables the width patch and switches. Returns the state, or null on failure.
   function prepare(mode, state = getState()) {
     if (!state && rebuiltClient()) {
-      if (mode === 'creator') try { rebuiltCreatorOn(); } catch (e) { debugLog('rebuilt creator switch', e.message); }
+      if (mode === 'creator') try { rebuiltCreatorOn(); } catch (e) { warn('rebuilt_switch', e); }
       active = true;
       return {}; // nothing to forget: X keys its feed by the address
     }
@@ -3170,14 +3678,15 @@
 
   let openingFeed = false;
   async function open(mode = settings.feed, video = videoOnScreen()) {
-    if (openingFeed) return;
-    debugLog('open', mode, video ? 'video' : 'no video');
+    if (openingFeed) return diag.ev('action.blocked', { action: 'open', reason: 'busy' });
+    const op = diag.op('feed.open', { to: FEEDS.includes(mode) ? mode : undefined }, { key: 'feed' });
     if (!video) {
+      op.end('failed', { reason: 'no_clip' });
       ui.nudgeStart();
       return toast('Scroll a video into view first');
     }
     const post = postFor(video);
-    if (!post) return toast('Couldn’t find this video’s post', 'no status link in the post');
+    if (!post) { op.end('failed', { reason: 'no_clip' }); return toast('Couldn’t find this video’s post', 'no status link in the post'); }
     const from = location.href;
     let available = getState();
     if (!available) {
@@ -3185,21 +3694,23 @@
       try {
         for (let attempt = 0; attempt < 6 && !available; attempt++) {
           await later(100);
-          if (location.href !== from) return;
+          if (location.href !== from) return op.end('canceled', { reason: 'left' });
           available = getState();
         }
       } finally { openingFeed = false; }
     }
     if (!available && !inViewer()) {
+      op.end('canceled', { reason: 'handoff', via: 'url' }); // a page load: confirmed (or not) by the next page's log
       location.assign(viewerUrl(post.user, post.id, mode));
       return;
     }
     const state = prepare(mode, available);
-    if (!state) return;
+    if (!state) return op.end('failed', { reason: 'prepare' });
     forget(state, post.id);
     repeats.newFeed();
     navigate(viewerUrl(post.user, post.id, mode));
     openedHere = true;
+    op.confirm(() => inViewer() && !!feedEl(), 5000, 100, () => mediaSync());
     verify(post);
   }
 
@@ -3207,10 +3718,12 @@
   // a reload inside the feed.
   let openedHere = false;
   function close() {
-    debugLog('close');
+    const op = diag.op('viewer.close', {}, { key: 'feed' });
+    op.confirm(() => !inViewer(), 3000);
     if (openedHere) return history.back();
     const post = currentPost();
     if (post) navigate(`/${post.user}/status/${post.id}`);
+    else op.end('failed', { reason: 'no_clip' });
   }
 
   // Current post and author: from X's state, a link in the slide, or the URL.
@@ -3283,19 +3796,19 @@
   // Switch between related and creator feeds, starting from the current video.
   // Returns false when the feed could not be switched.
   function switchFeed(mode) {
-    debugLog('feed', mode);
     if (!FEEDS.includes(mode)) return false;
     const from = feedNow();
+    const op = diag.op('feed.switch', { from, to: mode }, { key: 'feed' });
     settings.feed = mode;
     if (from === 'tailored' && mode !== from) tailored.finish('exit');
     if (mode !== 'creator') mainFeed = mode;
     saveSettings();
     ui.syncFeed();
-    if (!inViewer() || from === mode) return true;
+    if (!inViewer() || from === mode) { op.end('succeeded', { reason: 'noop' }); return true; } // the setting only
     const post = currentPost();
-    if (!post) { toast('Couldn’t tell which video is on screen', 'no currentTweet / author'); return false; }
+    if (!post) { op.end('failed', { reason: 'no_clip' }); toast('Couldn’t tell which video is on screen', 'no currentTweet / author'); return false; }
     const state = prepare(mode);
-    if (!state) return false;
+    if (!state) { op.end('failed', { reason: 'prepare' }); return false; }
     hopUntil = Date.now() + 1500;
     // X builds the feed once per visit: go to the post and back.
     navigate(`/${post.user}/status/${post.id}`, true);
@@ -3306,6 +3819,8 @@
       hopUntil = 0;
       if (mode === 'tailored' && rebuiltClient() && !getState()) toast('Tailored isn’t ready for X’s new viewer yet', 'showing X’s order meanwhile', mode);
       else toast(mode === 'creator' ? `@${post.user}’s videos` : mode === 'tailored' ? 'Tailored · ranked on this device' : 'Algorithmic · X’s order', '', mode);
+      // confirmed when the viewer is back with the asked feed's address and a feed in it
+      op.confirm(() => inViewer() && (urlMode() === 'creator') === (mode === 'creator') && !!feedEl(), 4000, 100, () => mediaSync());
       verify(post);
     }, 80);
     return true;
@@ -3349,8 +3864,11 @@
   // into the feed can re-enable it in time.
   let viewerBefore = inViewer();
   let lastClip = null; // { user, id } of the clip on screen, kept for Back
+  let routeKind = '';
   function addressChanged() {
     const now = inViewer();
+    const kind = now ? 'viewer' : statusPath.test(location.pathname) ? 'post' : location.pathname === '/home' ? 'home' : location.pathname.startsWith('/search') ? 'search' : 'other';
+    if (kind !== routeKind) { routeKind = kind; diag.ev('lifecycle.route', { page: kind }); }
     if (viewerBefore && !now && active && !hopping()) refreshDimensions();
     if (now && currentTweetId() && currentTweetId() !== lastClip?.id) {
       const post = currentPost();
@@ -3382,7 +3900,7 @@
         refreshDimensions();
         const fs = getState()?.featureSwitch;
         if (fs) flags.on(fs, flagsFor(urlMode()));
-      } catch (e) { warn('Could not reopen the feed:', e.message); }
+      } catch (e) { warn('reopen_feed', e); }
     }
     queueMicrotask(safeTick);
   });
@@ -3449,21 +3967,29 @@
   let lastStep = { at: 0, top: 0 };
   let scrollBroken = false; // stop handling the wheel if scrolling had no effect
   function step(dir, src = '') {
-    if (onboard.blocking()) return debugLog('step', dir, src, 'blocked: onboarding'); // the viewer never moves under the onboarding chooser or tour
+    const source = diagSource(src);
+    if (onboard.blocking()) return diag.ev('action.blocked', { action: dir > 0 ? 'next' : 'previous', reason: 'onboarding' }); // the viewer never moves under the onboarding chooser or tour
+    const op = diag.op('nav.step', { dir, source }, { key: 'nav' });
     const feed = feedEl();
-    if (!feed) return toast('The video feed wasn’t found', `no ${X.feed}`);
+    if (!feed) { op.end('failed', { reason: 'no_feed' }); return toast('The video feed wasn’t found', `no ${X.feed}`); }
     // end of creator feed: continue with related
-    if (dir > 0 && urlMode() === 'creator' && atEnd(feed)) return creatorDone();
+    if (dir > 0 && urlMode() === 'creator' && atEnd(feed)) { op.end('canceled', { reason: 'handoff' }); return creatorDone(); }
+    if (dir < 0 && feed.scrollTop < 2) return op.end('succeeded', { reason: 'noop' }); // already at the first clip: nothing to move
     xUiGuard(true);
     const p = xPager(feed);
-    debugLog('step', dir, src, p ? 'pager' : 'scroll');
+    let via = p ? 'pager' : 'scroll';
     const was = currentVideo();
-    setTimeout(() => { if (live() && was && currentVideo() === was) debugLog('step', dir, src, 'did not move'); }, 1000);
+    const wasId = currentTweetId();
+    // confirmed when another clip is on screen; a timeout only says it wasn't seen to move in time
+    op.confirm(() => {
+      if (!live()) { op.end('canceled', { reason: 'left' }); return false; }
+      return (was && currentVideo() !== was) || currentTweetId() !== wasId ? { via } : false;
+    }, 1500, 100, () => mediaSync());
     if (p) {
       try {
         p.adjustFocusBy(dir);
         return;
-      } catch (e) { warn('X’s own next / previous failed, scrolling instead:', e.message); }
+      } catch (e) { warn('pager_failed', e); via = 'scroll'; }
     }
     const h = feed.clientHeight || innerHeight;
     // during a smooth scroll, step from its target
@@ -3581,8 +4107,8 @@
   function togglePlay() {
     const v = currentVideo();
     if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
+    if (v.paused) v.play().catch((e) => diag.ev('playback.play_rejected', { err: e }));
+    else { mediaWatch.userPaused(); v.pause(); }
   }
   function seekTo(seconds) {
     const v = currentVideo();
@@ -3598,7 +4124,7 @@
     if (!v) return;
     const from = v.currentTime;
     seekTo(from + s);
-    debugLog('seek', s > 0 ? `+${s}` : s, Math.round(from), '→', Math.round(v.currentTime), 'of', isFinite(v.duration) ? Math.round(v.duration) : '?');
+    diag.ev('playback.seek', { delta: s, t: v.currentTime, dur: v.duration });
   };
 
   // <clip-end> The end of a clip: Auto-scroll moves to the next one, Loop
@@ -3621,7 +4147,7 @@
     if (clipEnd.feed !== feed) { clipEnd.feed = feed; clipEnd.furthest = idx; }
     clipEnd.furthest = Math.max(clipEnd.furthest, idx);
     const behind = idx < clipEnd.furthest;
-    if (behind !== clipEnd.behind) debugLog('scrolled back', behind ? `${clipEnd.furthest - idx} up: stays` : 'caught up');
+    if (behind !== clipEnd.behind) diag.ev('playback.scrolled_back', { up: clipEnd.furthest - idx });
     clipEnd.behind = behind;
   }
   function setEndAction(which) {
@@ -3632,10 +4158,9 @@
     saveSettings();
     syncLoop();
     ui.syncEnd(!same);
-    debugLog('end action', which, same ? '(already)' : '');
+    diag.ev('controls.end_action', { action: loop ? 'loop' : 'auto', changed: !same });
     toast(loop ? 'Loop on · plays this clip again' : 'Auto-scroll on · next clip at the end', '', loop ? 'loop' : 'end');
   }
-  const r1 = (n) => (isFinite(n) ? Math.round(n * 10) / 10 : String(n));
   const centered = (v) => { const r = v.getBoundingClientRect(); return r.top <= innerHeight / 2 && r.bottom >= innerHeight / 2; };
   function syncLoop() {
     const v = live() ? currentVideo() : null;
@@ -3661,15 +4186,13 @@
       clipEnd.stillAt = now;
       clipEnd.near = false;
       clipEnd.done = null;
-      const twins = feedVideos().filter((x) => x !== v && centered(x)).length;
-      debugLog('clip', { d: r1(d), at: r1(t), loop: v.loop, paused: v.paused, stream: /^blob:/.test(v.currentSrc) ? 'mse' : v.currentSrc ? 'file' : 'none', twins, ready: v.readyState });
       return;
     }
     const long = isFinite(d) && d > 1.5;
     if (long && t > 1 && t < d - 1.5) clipEnd.done = null; // playing mid-clip: the next end is a new one
-    if (long && !clipEnd.near && t > d - 1) { clipEnd.near = true; debugLog('near end', { at: r1(t), d: r1(d), loop: v.loop, paused: v.paused }); }
+    if (long && !clipEnd.near && t > d - 1) { clipEnd.near = true; diag.ev('playback.near_end', { t, dur: d, loop: v.loop, paused: v.paused }); }
     const restarted = long && clipEnd.t > d - 1.5 && t < 1 && now - clipEnd.seekAt > 1500;
-    if (restarted) { clipEnd.near = false; debugLog('restart', r1(clipEnd.t), '→', r1(t), how, loopsNow() ? '(loop)' : ''); }
+    if (restarted) { clipEnd.near = false; diag.ev('playback.restart', { from: clipEnd.t, to: t, how, loop: loopsNow() }); }
     if (v.paused || Math.abs(t - clipEnd.stillT) > 0.01) { clipEnd.stillT = t; clipEnd.stillAt = now; }
     const frozen = long && !v.paused && t > d - 0.5 && now - clipEnd.stillAt > 1200;
     clipEnd.t = t;
@@ -3681,7 +4204,7 @@
   function clipEnded(v, how) {
     const why = !live() ? 'off' : onboard.blocking() ? 'onboarding' : v !== currentVideo() ? 'not on screen' : clipEnd.done === v ? 'handled' : '';
     if (why) {
-      if (why !== 'handled' && clipEnd.ignored++ < 20) debugLog('clip end ignored', how, why);
+      if (why !== 'handled' && clipEnd.ignored++ < 20) diag.ev('playback.clip_end_ignored', { how, why });
       return;
     }
     const now = performance.now();
@@ -3689,7 +4212,7 @@
     clipEnd.at = now;
     clipEnd.done = v;
     const act = endAction();
-    debugLog('clip end', act === 'next' ? 'auto-scroll' : act, how);
+    diag.ev('playback.clip_end', { action: act === 'next' ? 'auto-scroll' : act, how });
     if (act === 'loop') {
       v.currentTime = 0;
       v.play().catch(() => {});
@@ -3795,7 +4318,7 @@
         for (const k in o) find(o[k], depth + 1);
       };
       find(json, 0);
-      if (dropped || later) debugLog('Repeats left out of a page', { dropped, later });
+      if (dropped || later) diag.ev('feed.repeats', { dropped, later });
       return json;
     },
     // Called every tick. Returns true when the current video changed.
@@ -3813,6 +4336,7 @@
       const repeat = settings.skipRepeats && forward && !first && keys.some((k) => this.places.has(k) && this.places.get(k) !== place);
       if (repeat && this.skips < MAX_SKIPS) {
         this.skips++;
+        diag.ev('feed.repeat_skipped', { n: this.skips });
         toast(this.skips > 1 ? `Skipped ${this.skips} repeats` : 'Skipped a repeat', '', 'repeat');
         step(1, 'repeat');
         return true;
@@ -4265,22 +4789,28 @@ ${ink}${clear}`;
   }
   let pressing = false;
   async function toggleAction(kind) {
-    if (pressing) return;
+    if (pressing) return diag.ev('action.blocked', { action: kind, reason: 'busy' });
     pressing = true;
     const [sel, onSel, confirm] = { like: [X.like, X.liked], bookmark: [X.bookmark, X.bookmarked], repost: [X.repost, X.reposted, X.repostConfirm] }[kind];
+    const op = diag.op(`action.${kind}`);
     try {
       const id = currentTweetId();
-      if (!id) return;
+      if (!id) return op.end('failed', { reason: 'no_clip' });
       const was = await pressX(sel, onSel, confirm, id);
       if (was !== null) {
         if (kind === 'like') rememberLike(id, { on: !was, until: Date.now() + LIKE_HOLD });
         else pressed[kind] = { id, on: !was, until: Date.now() + PRESS_HOLD };
       }
-      if (currentTweetId() !== id) return; // you moved on: nothing to report
-      if (was === null) return toast(`Couldn’t reach X’s ${kind} button`, 'no X action button for the video on screen', 'warn');
+      // X's own control was pressed (its state flips on X's side; not re-read here)
+      if (was !== null) op.end('succeeded', { reason: 'pressed', on: !was });
+      if (currentTweetId() !== id) { if (was === null) op.end('canceled', { reason: 'left' }); return; } // you moved on: nothing to report
+      if (was === null) { op.end('failed', { reason: 'no_button' }); return toast(`Couldn’t reach X’s ${kind} button`, 'no X action button for the video on screen', 'warn'); }
       ui.pulse(kind, !was);
       if (!was && tailored.on()) tailored.acted(kind); // like, bookmark, repost
       setTimeout(ui.syncActions, 350);
+    } catch (e) {
+      op.end('failed', { reason: 'error', err: e });
+      throw e;
     } finally {
       pressing = false;
     }
@@ -4542,7 +5072,7 @@ ${ink}${clear}`;
     ui.syncCollapsed();
   }
   function setPower(on) {
-    debugLog('power', on ? 'on' : 'off');
+    diag.ev('lifecycle.power', { on });
     settings.off = !on;
     saveSettings();
     if (!on) {
@@ -4650,19 +5180,15 @@ ${ink}${clear}`;
     e.stopImmediatePropagation();
     fn();
   }
-  // Debug log: each press with its source, repeats counted (3 s), and a note
-  // when nothing you can see changed half a second later.
-  const press = { name: '', n: 0, at: 0 };
-  const PRESS_MOVES = new Set(['seekback', 'seekfwd', 'ArrowLeft', 'ArrowRight', 'vol']); // time moves anyway: seekBy logs these
+  // Debug log: each press as its action and source (key, click). Repeats within
+  // 3 s become one record with a count. Whether it worked is up to the action's
+  // own operation record (navigation, feeds, X actions, Taste), not a guess
+  // from the screen: a valid press may change nothing you can see.
+  const KEY_ACTIONS = { ArrowDown: 'next', ArrowUp: 'previous', ArrowLeft: 'seek_back', ArrowRight: 'seek_forward', l: 'like', b: 'bookmark', r: 'repost',
+    t: 'comments', c: 'creator_feed', a: 'tailored_feed', p: 'progress_bar', d: 'caption', e: 'hide_controls', h: 'help', v: 'close', o: 'loop', n: 'auto_scroll',
+    i: 'x_controls', Space: 'play_pause', '+': 'super_like', '=': 'super_like', '-': 'less', _: 'less' };
   function pressLog(name, src) {
-    const now = performance.now();
-    press.n = press.name === name && now - press.at < 3000 ? press.n + 1 : 1;
-    press.name = name;
-    press.at = now;
-    debugLog('press', name, src, press.n > 1 ? `×${press.n}` : '');
-    if (PRESS_MOVES.has(name)) return;
-    const before = ui.stateSig();
-    setTimeout(() => { if (ui.stateSig() === before) debugLog('press', name, src, 'no visible change'); }, 500);
+    diag.ev('action.received', { action: src === 'key' ? KEY_ACTIONS[name] ?? 'other' : name, source: diagSource(src) });
   }
   // A click on the video shows X's own controls (caption, buttons, its player bar) when on.
   function toggleXOverlay() {
@@ -5456,7 +5982,13 @@ ${ink}${clear}`;
     box-sizing: border-box; width: 100%; resize: vertical; border: 0; border-radius: var(--r-row); padding: calc(5px * var(--cs, 1));
     background: var(--press); color: var(--fg); font: 500 calc(10px * var(--ts, 1))/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; scrollbar-width: thin;
   }
-  .help .hdebug .dact { display: flex; gap: calc(4px * var(--cs, 1)); justify-content: flex-end; }
+  .help .hdebug .dact { display: flex; flex-wrap: wrap; gap: calc(4px * var(--cs, 1)); justify-content: flex-end; }
+  .help .hdebug .dgap { flex: 1 1 0; }
+  .help .hdebug .dstat { font-size: calc(11px * var(--ts, 1)); font-weight: 600; }
+  /* a detailed recording is on: a red ring on the chip and the box, and the status says how long is left */
+  .help .hdebug.rec { box-shadow: inset 0 0 0 1px var(--chili); }
+  .help .hdebug.rec .dstat, .help .hbar #debug-open.rec svg { color: var(--chili); }
+  .help .hbar #debug-open.rec { box-shadow: inset 0 0 0 1px var(--chili); }
   .help #ob-start { background-image: linear-gradient(135deg, hsl(var(--taste-start) / .35), hsl(var(--taste-end) / .3)); }
   .help[style*=" width"] .hgrid, .help[style^="width"] .hgrid { grid-template-columns: repeat(auto-fill, minmax(calc(205px * var(--cs, 1)), 1fr)); } /* narrowed: re-flows */
   .help .hgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(6px * var(--cs, 1)); padding: calc(2px * var(--cs, 1)); }
@@ -7592,23 +8124,61 @@ ${ink}${clear}`;
       // Debug: what a bug report needs, shown before it goes anywhere
       const debugRow = el('button', { type: 'button', class: 'menurow', id: 'debug-open', 'aria-expanded': 'false', 'aria-controls': 'debug-box' },
         svg(P.bug), el('span', { class: 'mt' }, 'Debug log'));
-      debugText = el('textarea', { class: 'dlog', readonly: '', rows: '8', spellcheck: 'false', 'aria-label': 'Debug log' });
-      const debugNote = el('span', { class: 'dnote' }, 'States, counts and errors only: no names, text, links or IDs. It stays in this tab until you copy or save it.');
-      const debugCopy = el('button', { type: 'button', class: 'tbtn' }, svg(P.check), 'Copy');
-      const debugSave = el('button', { type: 'button', class: 'tbtn' }, svg(P.download), 'Save .txt');
-      const debugFresh = () => { debugText.value = debugReport(); return debugText.value; };
+      debugText = el('textarea', { class: 'dlog', readonly: '', rows: '8', spellcheck: 'false', 'aria-label': 'Debug log report' });
+      const debugNote = el('span', { class: 'dnote' }, 'States, counts, timings and errors only: no names, text, links or IDs. Kept in this tab’s memory; leaves it only when you copy or save.');
+      const debugStatus = el('span', { class: 'dstat', role: 'status' });
+      const dbtn = (icon, label, id) => el('button', { type: 'button', class: 'tbtn', id }, svg(icon), label);
+      const debugCopy = dbtn(P.check, 'Copy report', 'debug-copy');
+      const debugSave = dbtn(P.download, 'Save .txt', 'debug-save');
+      const debugJson = dbtn(P.save, 'Save .json', 'debug-json');
+      const debugRec = dbtn(P.play, 'Start detailed', 'debug-rec');
+      const debugMark = dbtn(P.pin, 'Mark issue', 'debug-mark');
+      const debugClear = dbtn(P.x, 'Clear log', 'debug-clear');
+      let debugTimer = null;
+      // The status line: mode, what is held, and the time left of a detailed recording.
+      const debugSync = () => {
+        clearTimeout(debugTimer);
+        const st = diag.stats();
+        const left = diag.detailEndsIn();
+        const rec = diag.mode === 'detailed';
+        debugStatus.textContent = rec
+          ? `Detailed recording · ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')} left · ${st.events} events`
+          : `Standard recording · ${st.events} events${st.capture ? ` · detailed capture of ${st.capture} kept` : ''}`;
+        debugBox.classList.toggle('rec', rec);
+        debugRow.classList.toggle('rec', rec);
+        debugRec.replaceChildren(svg(rec ? P.pause : P.play), rec ? 'Stop recording' : 'Start detailed');
+        debugRec.setAttribute('aria-pressed', String(rec));
+        if (rec && !debugBox.hidden && !help.hidden) debugTimer = setTimeout(debugSync, 1000);
+      };
+      let debugSnap = null;
+      const debugFresh = () => { debugSnap = diagSnapshot(); debugText.value = diagText(debugSnap); debugSync(); return debugSnap; };
       debugCopy.onclick = async () => {
-        const text = debugFresh();
-        try { await navigator.clipboard.writeText(text); toast('Debug log copied', '', 'bug'); }
+        const text = diagText(debugFresh());
+        try { await navigator.clipboard.writeText(text); toast('Report copied', '', 'bug'); }
         catch { debugText.focus(); debugText.select(); toast('Copy blocked: press Ctrl + C', '', 'bug'); }
       };
-      debugSave.onclick = () => {
-        const url = URL.createObjectURL(new Blob([debugFresh()], { type: 'text/plain' }));
-        const a = el('a', { href: url, download: `x-vibe-scroll-${VERSION}-debug.txt` });
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // Save the snapshot as a file; the temporary link is revoked whatever happens.
+      const saveFile = (body, type, ext) => {
+        let url = '';
+        try {
+          url = URL.createObjectURL(new Blob([body], { type }));
+          el('a', { href: url, download: `x-vibe-scroll-${VERSION}-debug.${ext}` }).click();
+          toast(`Report saved as .${ext}`, '', 'bug');
+        } catch { toast('Couldn’t save the report: use Copy report', '', 'bug'); }
+        finally { if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); }
       };
-      debugBox = el('div', { class: 'hdebug', id: 'debug-box', hidden: '' }, debugNote, debugText, el('div', { class: 'dact' }, debugCopy, debugSave));
+      debugSave.onclick = () => saveFile(diagText(debugFresh()), 'text/plain', 'txt');
+      debugJson.onclick = () => saveFile(JSON.stringify(debugFresh(), null, 1), 'application/json', 'json');
+      debugRec.onclick = () => {
+        if (diag.mode === 'detailed') { diag.stopDetailed(); toast('Recording stopped · kept', '', 'bug'); }
+        else { diag.startDetailed(); toast('Detailed recording · 5 min', '', 'bug'); }
+        debugFresh();
+      };
+      debugMark.onclick = () => { const r = diag.mark(); debugFresh(); toast(`Marked #${r?.seq ?? '?'} in the log`, '', 'bug'); };
+      debugClear.onclick = () => { diag.clear(); mediaWatch.clear(); debugFresh(); toast('Debug log cleared', '', 'bug'); };
+      onDetailEnd = () => { toast('Detailed recording ended · kept', '', 'bug'); if (!debugBox.hidden) debugFresh(); else debugSync(); };
+      debugBox = el('div', { class: 'hdebug', id: 'debug-box', hidden: '' }, debugNote, debugStatus, debugText,
+        el('div', { class: 'dact' }, debugMark, debugRec, debugClear, el('span', { class: 'dgap' }), debugCopy, debugSave, debugJson));
       debugRow.onclick = () => {
         debugBox.hidden = !debugBox.hidden;
         debugRow.setAttribute('aria-expanded', String(!debugBox.hidden));
@@ -8263,15 +8833,6 @@ ${ink}${clear}`;
         c: seg?.querySelector('[data-mode="creator"]'), a: seg?.querySelector('[data-mode="tailored"]') };
       return map[k] ?? null;
     }
-    // What you can see change after a press (for the Debug log's "no visible change").
-    function stateSig() {
-      const v = inViewer() ? currentVideo() : null;
-      const feed = inViewer() ? feedEl() : null;
-      const pressed = wrap ? [...wrap.querySelectorAll('[aria-pressed], [aria-checked], [aria-expanded]')].map((b) => `${b.getAttribute('aria-pressed') ?? ''}${b.getAttribute('aria-checked') ?? ''}${b.getAttribute('aria-expanded') ?? ''}`).join('') : '';
-      const shownNow = wrap ? [...wrap.children].map((c) => (c.hidden ? 0 : 1)).join('') : '';
-      return JSON.stringify([location.pathname, feed ? Math.round(feed.scrollTop / (feed.clientHeight || innerHeight)) : -1, v ? [v.paused, v.paused ? Math.round(v.currentTime) : 0, v.loop] : 0, settings, pressed, shownNow, rail?.className]);
-    }
-
     return {
       build,
       syncResolution,
@@ -8284,7 +8845,6 @@ ${ink}${clear}`;
       noteTaste: () => noteControl(tastePop?.querySelector('.trk[aria-label="Your taste or surprises"]') ?? null),
       closeQuick,
       syncQuick: () => syncQuick(),
-      stateSig,
       dismissHandoff,
       syncCaption,
       toggleCaption,
@@ -8384,9 +8944,18 @@ ${ink}${clear}`;
     };
   })();
 
-  // Show a toast; `detail` also goes to the console. `icon` is a TOAST_ICON key.
+  // Show a toast. With a `detail`, it's a problem: the Debug log (and console)
+  // get its code and the scrubbed detail, never the toast text. `icon` is a TOAST_ICON key.
+  function problemCode(text) {
+    const codes = [[/^Tailored: X’s feed changed/, 'tailored_fallback'], [/app state not found/, 'state_missing'], [/feed switch not found/, 'switch_missing'],
+      [/sent you back to the post/, 'viewer_bounced'], [/find this video’s post/, 'post_missing'], [/which video is on screen/, 'clip_unknown'],
+      [/video feed wasn’t found/, 'feed_missing'], [/Couldn’t move the feed/, 'scroll_broken'], [/X’s comments/, 'drawer_missing'],
+      [/^Couldn’t reach X’s \w+ button/, 'action_button_missing'], [/changed its video viewer/, 'layout_unknown'], [/X’s new viewer/, 'layout_partial'],
+      [/Tailored isn’t ready/, 'tailored_unready']];
+    return codes.find(([re]) => re.test(text))?.[1] ?? 'other';
+  }
   function toast(text, detail, icon) {
-    if (detail) warn(text, '-', detail);
+    if (detail) diag.ev('ui.problem', { code: problemCode(text), err: detail });
     ui.showToast(text, icon ?? (detail ? 'warn' : ''));
   }
 
@@ -8853,33 +9422,190 @@ ${ink}${clear}`;
     partial: PARTIAL_LAYOUTS,
     now: () => Date.now(),
     report: (layout) => {
-      debugLog('viewer layout', layout);
+      diag.ev('viewer.layout', { layout });
       if (layout === 'unknown') toast('X changed its video viewer; controls may not work until an update', `no known feed (${X.feed})`);
       else toast(PARTIAL_LAYOUTS[layout], `viewer layout: ${layout}`);
     },
   });
 
-  // Help → Debug: a snapshot of states and counts, then the scrubbed log
-  // (debugLog). Built only when you open it; it never leaves the page unless
+  // <diag-media> Viewer and playback stages for the recorder, observed only:
+  // listeners are passive and nothing here plays, pauses, seeks or feeds Tailored.
+  // A clip's stages: viewer updated → media attached → source → metadata / data
+  // (loading) → playing → progress (currentTime moving forward). Waiting time
+  // counts only while the tab is visible and you haven't paused.
+  function createMediaWatch(diag, { now, hidden, START_MS = 4000, STALL_MS = 4000, MISSING_MS = 2000 } = {}) {
+    const w = { viewer: false, enteredAt: 0, feedSeen: false, feedSaid: false, video: null, clipAt: null, stages: {}, progressed: false, lastT: -1,
+      movedAt: 0, idle: 0, tickAt: 0, startSaid: false, stallSaid: false, stallAt: 0, userPauseAt: -Infinity, noMediaAt: 0, noMediaSaid: false };
+    const aheadMs = (v) => {
+      try {
+        for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.05 && v.buffered.end(i) >= v.currentTime) return (v.buffered.end(i) - v.currentTime) * 1000;
+      } catch { /* not readable yet */ }
+      return 0;
+    };
+    const state = (v) => ({ ready: v.readyState, net: v.networkState, paused: v.paused, t: v.currentTime, dur: Number.isFinite(v.duration) ? v.duration : undefined,
+      aheadMs: aheadMs(v), visible: !hidden(), userPaused: v.paused && now() - w.userPauseAt < 6e4 });
+    const stage = (name) => {
+      if (w.stages[name] !== undefined) return;
+      w.stages[name] = now() - w.clipAt;
+      diag.ev('playback.stage', { stage: name, ms: w.stages[name] });
+    };
+    function onMedia(e) {
+      const v = e.target;
+      if (v !== w.video) return;
+      if (diag.mode === 'detailed') diag.ev('playback.media', { type: e.type, ...state(v) });
+      switch (e.type) {
+        case 'loadstart': if (v.currentSrc) stage('source'); break;
+        case 'loadedmetadata': stage('source'); stage('metadata'); break;
+        case 'loadeddata': stage('data'); break;
+        case 'playing': stage('playing'); break;
+        case 'waiting': diag.ev('playback.waiting', state(v)); break;
+        case 'stalled': diag.ev('playback.stalled', state(v)); break;
+        case 'error': diag.ev('playback.error', { code: v.error?.code, ...state(v) }); break;
+        case 'pause': diag.ev('playback.paused', { userPaused: now() - w.userPauseAt < 1000, t: v.currentTime }); break;
+        default:
+      }
+    }
+    function detach() {
+      const v = w.video;
+      if (!v) return;
+      for (const type of DIAG_MEDIA) v.removeEventListener(type, onMedia);
+      if (!v.isConnected) diag.ev('playback.detached');
+      w.video = null;
+    }
+    function attach(v, extra) {
+      w.video = v;
+      for (const type of DIAG_MEDIA) v.addEventListener(type, onMedia, { passive: true });
+      let more = {};
+      try { more = typeof extra === 'function' ? extra() : {}; } catch { /* optional detail */ }
+      diag.ev('playback.attach', { stream: /^blob:/.test(v.currentSrc) ? 'mse' : v.currentSrc ? 'file' : 'none', loop: v.loop, ...more, ...state(v) });
+      if (v.currentSrc) stage('source');
+      if (v.readyState >= 1) stage('metadata');
+      if (v.readyState >= 2) stage('data');
+    }
+    function leaveClip(quiet) {
+      if (!quiet && w.video && !w.progressed && w.clipAt !== null) {
+        const reached = DIAG_STAGES.filter((k) => w.stages[k] !== undefined).at(-1) ?? 'none';
+        diag.ev('playback.abandoned', { stage: reached, ms: now() - w.clipAt });
+      }
+      detach();
+    }
+    return {
+      // Called from the main loop (every 250 ms) with what it already looked up.
+      sync({ inViewer, watching = true, video, feed, pos, mode, off, extra }) {
+        const t = now();
+        const dt = w.tickAt ? Math.min(t - w.tickAt, 1000) : 0;
+        w.tickAt = t;
+        if (!inViewer) {
+          if (w.viewer) {
+            leaveClip();
+            diag.ev('viewer.exit', { ms: t - w.enteredAt });
+            diag.viewerEnd();
+            w.viewer = false;
+          }
+          return;
+        }
+        if (!w.viewer) {
+          w.viewer = true;
+          Object.assign(w, { enteredAt: t, feedSeen: false, feedSaid: false, noMediaAt: t, noMediaSaid: false });
+          diag.viewerStart();
+          diag.ev('viewer.enter', { mode, off });
+        }
+        if (!watching) { leaveClip(true); w.enteredAt = w.noMediaAt = t; return; } // controls off: X's viewer, not watched
+        if (!feed) {
+          if (!w.feedSaid && t - w.enteredAt >= MISSING_MS) { w.feedSaid = true; diag.ev('viewer.feed_missing', { ms: t - w.enteredAt }); }
+          return;
+        }
+        if (!w.feedSeen) { w.feedSeen = true; if (w.feedSaid) diag.ev('viewer.feed_found', { ms: t - w.enteredAt }); }
+        if (!video) {
+          if (!w.noMediaSaid && t - w.noMediaAt >= MISSING_MS) { w.noMediaSaid = true; diag.ev('viewer.no_media', { ms: t - w.noMediaAt }); }
+          return;
+        }
+        w.noMediaAt = t;
+        w.noMediaSaid = false;
+        if (video !== w.video) {
+          leaveClip();
+          diag.clipRef(video);
+          Object.assign(w, { clipAt: t, stages: {}, progressed: false, lastT: video.currentTime, movedAt: t, idle: 0, startSaid: false, stallSaid: false });
+          diag.ev('viewer.clip', { pos, ms: t - w.enteredAt });
+          attach(video, extra);
+        }
+        const v = video;
+        const ct = v.currentTime;
+        const forward = ct > w.lastT + 0.01 && ct - w.lastT < 5 && !v.seeking;
+        w.lastT = ct;
+        if (forward && !v.paused) {
+          if (!w.progressed) { w.progressed = true; stage('progress'); }
+          if (w.stallSaid) { w.stallSaid = false; diag.ev('playback.progress_resumed', { ms: t - w.stallAt }); }
+          w.movedAt = t;
+          w.idle = 0;
+          return;
+        }
+        if (diag.mode === 'detailed' && Math.floor(t / 1000) !== Math.floor((t - dt) / 1000)) diag.ev('playback.tick', state(v));
+        const userPaused = v.paused && t - w.userPauseAt < 6e4;
+        const nearEnd = Number.isFinite(v.duration) && ct > v.duration - 1;
+        const counts = !hidden() && !userPaused && !v.ended && !nearEnd && (!v.paused || !w.progressed);
+        if (counts) w.idle += dt;
+        if (!w.progressed && !w.startSaid && w.idle >= START_MS) { w.startSaid = true; diag.ev('playback.start_timeout', { ...state(v), ms: t - w.clipAt }); }
+        if (w.progressed && !w.stallSaid && w.idle >= STALL_MS) { w.stallSaid = true; w.stallAt = w.movedAt; diag.ev('playback.no_progress', { ...state(v), ms: t - w.movedAt }); }
+      },
+      // A pause you asked for (our play button or Space): not a failure.
+      userPaused() { w.userPauseAt = now(); },
+      progressed: () => w.progressed,
+      movedSince: (t) => w.movedAt > t,
+      clear() { detach(); w.viewer = false; w.tickAt = 0; },
+    };
+  }
+  // </diag-media>
+  const mediaWatch = createMediaWatch(diag, { now: () => performance.now(), hidden: () => document.hidden });
+  const centeredTwins = (v) => feedVideos().filter((x) => x !== v && x.isConnected && (() => { const r = x.getBoundingClientRect(); return r.top <= innerHeight / 2 && r.bottom >= innerHeight / 2; })()).length;
+  // One look at the viewer for the recorder (also right before an operation's outcome).
+  function mediaSync() {
+    const inV = inViewer();
+    if (inV && settings.off) return mediaWatch.sync({ inViewer: true, watching: false, mode: feedNow(), off: true });
+    const feed = inV ? feedEl() : null;
+    const video = feed ? currentVideo() : null;
+    mediaWatch.sync({ inViewer: inV, feed, video, pos: feed ? Math.round(feed.scrollTop / (feed.clientHeight || innerHeight)) : undefined, mode: feedNow(), off: !!settings.off,
+      extra: () => ({ twins: centeredTwins(video) }) });
+  }
+  const diagSource = (src) => (DIAG_SRC.includes(src) ? src : src === 'hidden creator' ? 'hidden-creator' : 'other');
+  document.addEventListener('visibilitychange', () => diag.ev('lifecycle.visibility', { visible: !document.hidden }));
+  addEventListener('pagehide', (e) => { diag.ev('lifecycle.pagehide', { persisted: !!e.persisted }); diag.cancelAll('teardown'); });
+
+  // Help → Debug log: one sanitized snapshot of the recorder plus an allowlisted
+  // state, as text or JSON. Built only when asked; it leaves the page only when
   // you copy or save it.
-  function debugReport() {
+  const DIAG_STATE = {
+    viewer: { inViewer: 'b', layout: ['classic', 'rebuilt', 'unknown'], mode: DIAG_FEED, feed: 'b', xPager: 'b', videos: 'i' },
+    video: { playing: 'b', dur: 'n', t: 'n', loop: 'b', ready: 'i', net: 'i', aheadMs: 'ms' },
+    settings: { look: ['glass', 'minimal'], theme: ['dark', 'light'], size: 'n', feed: DIAG_FEED, loop: 'b', autoAdvance: 'b', seekStep: 'i', seekbar: 'b', collapsed: 'b', tucked: 'b', off: 'b',
+      shortcuts: 'b', tips: 'b', download: 'b', skipRepeats: 'b', speed: 'n', quality: ['best', 'auto', '240', '360', '480', '540', '720', '1080', '1440', '2160'], capOn: 'b', xOverlay: 'b', learnReplies: 'b' },
+    tailored: { started: 'b', pool: 'i', tags: 'i', less: 'i', hidden: 'i', profiles: 'i', active: ['none', 'preset', 'own', 'branch'] },
+  };
+  function diagSnapshot() {
     const ua = navigator.userAgent;
     const browser = (ua.match(/(Firefox|Edg|OPR|Chrome|Safari)\/(\d+)/) ?? []).slice(1).join(' ') || 'other';
-    const os = /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /Linux/.test(ua) ? 'Linux' : 'other';
+    const os = /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'other';
     const feed = inViewer() ? feedEl() : null;
-    const v = inViewer() ? currentVideo() : null;
-    const keep = ['look', 'theme', 'size', 'feed', 'loop', 'autoAdvance', 'seekStep', 'seekbar', 'collapsed', 'tucked', 'off', 'shortcuts', 'tips', 'download', 'skipRepeats', 'speed', 'quality', 'capOn', 'xOverlay', 'learnReplies'];
+    const v = feed ? currentVideo() : null;
     const t = tailored.ready ? tailored : null;
-    const preset = t && (t.activeProfile === BRANCH || TASTE_PRESETS.some((p) => p.name === t.activeProfile));
-    const lines = [
-      `X Vibe Scroll ${VERSION} · ${nativeDownloads ? 'extension' : 'userscript'} · ${browser} · ${os} · window ${innerWidth}×${innerHeight} · dpr ${devicePixelRatio}`,
-      `viewer: ${inViewer() ? `yes · layout ${viewerCheck.layout} · mode ${urlMode()} · feed ${feed ? 'found' : 'missing'} · X pager ${feed && xPager(feed) ? 'yes' : 'no'} · videos ${feedVideos().length}` : 'no'}`,
-      `video: ${v ? `${v.paused ? 'paused' : 'playing'} · ${isFinite(v.duration) ? Math.round(v.duration) : '?'} s · at ${Math.round(v.currentTime)} s · loop ${v.loop} · ready ${v.readyState}` : 'none'}`,
-      `settings: ${JSON.stringify(Object.fromEntries(keep.map((k) => [k, settings[k]])))}`,
-      `tailored: ${t ? `pool ${t.pool.size} · tags ${t.typed.length} · less ${t.lessWords.length} · hidden ${t.profile.hidden.size} · profiles ${savedProfiles().length} · active ${t.activeProfile ? (preset ? t.activeProfile : 'own') : 'none'}` : 'not started'}`,
-      `log (last ${debugLines.length}, newest last):`,
-    ];
-    return [...lines.map(debugScrub), ...debugLines].join('\n');
+    const active = !t?.activeProfile ? 'none' : t.activeProfile === BRANCH ? 'branch' : TASTE_PRESETS.some((p) => p.name === t.activeProfile) ? 'preset' : 'own';
+    const ahead = (() => { try { for (let i = 0; v && i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) >= v.currentTime) return (v.buffered.end(i) - v.currentTime) * 1000; } catch { /* unreadable */ } return undefined; })();
+    const raw = {
+      viewer: { inViewer: inViewer(), layout: viewerCheck.layout, mode: feedNow(), feed: !!feed, xPager: !!(feed && xPager(feed)), videos: feed ? feedVideos().length : 0 },
+      video: v ? { playing: !v.paused, dur: v.duration, t: v.currentTime, loop: v.loop, ready: v.readyState, net: v.networkState, aheadMs: ahead } : {},
+      settings,
+      tailored: t ? { started: true, pool: t.pool.size, tags: t.typed.length, less: t.lessWords.length, hidden: t.profile.hidden.size, profiles: savedProfiles().length, active } : { started: false },
+    };
+    const state = Object.fromEntries(Object.entries(DIAG_STATE).map(([k, spec]) => [k, diagClean(spec, raw[k])[0]]));
+    const snap = diag.snapshot({
+      app: { name: 'X Vibe Scroll', version: VERSION, runtime: RUNTIME, ...(MANAGER && { manager: MANAGER }) },
+      env: { browser, os, window: `${innerWidth}x${innerHeight}`, dpr: Math.round(devicePixelRatio * 100) / 100, reducedMotion: reducedMotion(),
+        caps: { checkVisibility: typeof HTMLElement.prototype.checkVisibility === 'function', videoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype,
+          mediaSource: typeof MediaSource === 'function', clipboard: typeof navigator.clipboard?.writeText === 'function' } },
+      state,
+    });
+    snap.summary = diagSummary(snap);
+    return snap;
   }
 
   // Main loop: show / hide the UI and restore X on exit.
@@ -8889,28 +9615,41 @@ ${ink}${clear}`;
   // Blank video watch: the clip on screen hidden by a style, or playing but
   // stuck without frames. Logged once per clip; a stuck clip gets one nudge
   // (a seek to where it is), which makes the player load again.
-  const vw = { v: null, t: -1, since: 0, said: '' };
+  const vw = { v: null, t: -1, since: 0, said: '', op: null };
   function videoWatch(v) {
     if (!v) return;
     const now = performance.now();
-    if (vw.v !== v) Object.assign(vw, { v, t: v.currentTime, since: now, said: '' });
+    if (vw.v !== v) Object.assign(vw, { v, t: v.currentTime, since: now, said: '', op: null });
     if (v.paused || Math.abs(v.currentTime - vw.t) > 0.01) { vw.t = v.currentTime; vw.since = now; }
     const hidden = typeof v.checkVisibility === 'function' && !v.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     if (hidden && !vw.said.includes('h')) {
       vw.said += 'h';
       let n = v;
       while (n && n !== document.body && getComputedStyle(n).visibility !== 'hidden' && getComputedStyle(n).opacity !== '0' && getComputedStyle(n).display !== 'none') n = n.parentElement;
-      debugLog('video hidden', n ? `${n.tagName.toLowerCase()}${n.dataset?.testid ? ` ${n.dataset.testid.replace(/\d+/g, '#')}` : ''}` : '?', { guard: guardEl.isConnected, stealth: !!stealthEl?.isConnected });
+      diag.ev('playback.hidden', { by: n ? `${n.tagName.toLowerCase()}${n.dataset?.testid ? `.${n.dataset.testid.replace(/\d+/g, '#')}` : ''}`.slice(0, 40) : undefined, guard: guardEl.isConnected, stealth: !!stealthEl?.isConnected });
     }
-    if (!v.paused && now - vw.since > 4000 && v.currentTime < (v.duration || Infinity) - 1 && !vw.said.includes('s')) {
+    const stuck = !v.paused && now - vw.since > 4000 && v.currentTime < (v.duration || Infinity) - 1;
+    if (stuck && !vw.said.includes('s')) {
       vw.said += 's';
-      debugLog('video stuck', { at: Math.round(v.currentTime * 10) / 10, ready: v.readyState, net: v.networkState, buffered: v.buffered.length });
-      try { v.currentTime = v.currentTime; } catch { /* not seekable yet */ }
+      // the one nudge per clip, recorded as an operation: confirmed when the
+      // clip's time moves forward, canceled if you leave it, else a timeout
+      const op = diag.op('recovery.reseek', { trigger: mediaWatch.progressed() ? 'no_progress' : 'start_timeout', attempt: 1, limit: 1 }, { key: 'recovery' });
+      const at = performance.now();
+      op.confirm(() => {
+        if (!live() || currentVideo() !== v) { op.end('canceled', { reason: 'left' }); return false; }
+        return mediaWatch.movedSince(at);
+      }, 4000, 250);
+      vw.op = op;
+      try { v.currentTime = v.currentTime; } catch (e) { op.end('failed', { reason: 'error', err: e }); }
+    } else if (stuck && !vw.said.includes('l') && vw.op?.done) {
+      vw.said += 'l';
+      diag.ev('recovery.limit_reached', { attempt: 1, limit: 1 });
     }
   }
   function tick() {
     if (hopping()) return;
     const now = inViewer();
+    mediaSync();
     ui.setMode(now);
     viewerCheck.tick(now && !settings.off);
     syncLoop(); // our end action while the controls are on; X's loop back otherwise
@@ -8953,7 +9692,7 @@ ${ink}${clear}`;
         if (inViewer() || hopping()) return;
         width.off();
         const state = getState();
-        try { flags.restore(state?.featureSwitch); } catch (e) { warn('Could not put the feed switch back:', e.message); }
+        try { flags.restore(state?.featureSwitch); } catch (e) { warn('switch_restore', e); }
         const tweets = state?.entities?.tweets?.entities;
         for (const f of forgotten) if (tweets && !tweets[f.id]) tweets[f.id] = f.entity;
         forgotten = [];
@@ -8967,10 +9706,11 @@ ${ink}${clear}`;
   const tickErrors = new Set();
   function safeTick() {
     try { tick(); } catch (e) {
-      if (!tickErrors.has(e.message)) { tickErrors.add(e.message); warn('Tick failed:', e); }
+      if (!tickErrors.has(e?.message)) { if (tickErrors.size < 50) tickErrors.add(e?.message); diag.ev('lifecycle.tick_error', { err: e }); }
     }
   }
   function mount() {
+    diag.ev('lifecycle.mount');
     const host = ui.build();
     document.body.append(host);
     safeTick();
