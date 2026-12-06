@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.0
+// @version      1.1.1
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -146,14 +146,18 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.0'; // keep in step with @version
+  const VERSION = '1.1.1'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
   const inViewer = () => viewerPath.test(location.pathname);
   const params = () => new URLSearchParams(location.search);
   const currentTweetId = () => params().get('currentTweet');
-  const urlMode = () => (params().get('mode') === 'profile' ? 'creator' : 'related');
+  // classic client: ?mode=profile; rebuilt client: ?source=profile (or me)
+  const urlMode = () => (params().get('mode') === 'profile' || /^(profile|me)$/.test(params().get('source') ?? '') ? 'creator' : 'related');
+  // X's rebuilt web client (2026-12): no Redux store, and its viewer works on
+  // desktop without switches; the feed comes from the ?source= of the address.
+  const rebuiltClient = () => !!document.querySelector('script[src*="/x-web/"], [data-immersive-viewer]');
   const warn = (...args) => { debugLog('warn', ...args); console.warn(TAG, ...args); };
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -3108,17 +3112,39 @@
   }
 
   const viewerUrl = (user, id, mode) =>
-    `/${user}/status/${id}/mediaViewer?currentTweet=${id}&currentTweetUser=${user}${mode === 'creator' ? '&mode=profile' : ''}`;
+    `/${user}/status/${id}/mediaViewer?currentTweet=${id}&currentTweetUser=${user}${mode === 'creator' ? '&mode=profile&source=profile' : ''}`;
 
   // pushState + popstate makes X's router navigate without a reload.
+  // (The rebuilt client's router follows pushState itself.)
   function navigate(url, replace) {
     history[replace ? 'replaceState' : 'pushState']({}, '', url);
+    if (rebuiltClient() && !getState()) return;
     refreshDimensions();
     dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
   }
 
+  // Rebuilt client: its creator feed also needs X's profile-viewer switch, read
+  // from the router's featureSwitches (found from the feed's React fiber).
+  function rebuiltCreatorOn() {
+    const start = feedEl() ?? document.querySelector('[data-immersive-viewer]');
+    for (let f = fiberOf(start), n = 0; f && n < 3000; f = f.return, n++) {
+      const fs = f.memoizedProps?.router?.options?.context?.featureSwitches;
+      if (typeof fs?.isTrue !== 'function') continue;
+      if (fs.isTrue(X.profileFlag)) return;
+      const isTrue = fs.isTrue;
+      fs.isTrue = function (name) { return name === X.profileFlag || isTrue.call(this, name); };
+      return;
+    }
+    debugLog('rebuilt: featureSwitches not found');
+  }
+
   // Enables the width patch and switches. Returns the state, or null on failure.
   function prepare(mode, state = getState()) {
+    if (!state && rebuiltClient()) {
+      if (mode === 'creator') try { rebuiltCreatorOn(); } catch (e) { debugLog('rebuilt creator switch', e.message); }
+      active = true;
+      return {}; // nothing to forget: X keys its feed by the address
+    }
     if (!state) {
       toast('X has changed: app state not found', 'React root / Redux store not found');
       return null;
@@ -3189,6 +3215,11 @@
 
   // Current post and author: from X's state, a link in the slide, or the URL.
   function currentPost() {
+    if (inViewer() && rebuiltClient() && !getState()) {
+      const own = [...(slideAround(currentVideo())?.querySelectorAll('a[href*="/status/"]') ?? [])]
+        .map((a) => a.getAttribute('href')?.match(statusPath)).find(Boolean);
+      if (own) return { user: own[1], id: own[2] };
+    }
     const id = currentTweetId() || location.pathname.match(statusPath)?.[2];
     if (!id) return null;
     const state = getState();
@@ -3273,7 +3304,8 @@
       repeats.newFeed();
       navigate(viewerUrl(post.user, post.id, mode), true);
       hopUntil = 0;
-      toast(mode === 'creator' ? `@${post.user}’s videos` : mode === 'tailored' ? 'Tailored · ranked on this device' : 'Algorithmic · X’s order', '', mode);
+      if (mode === 'tailored' && rebuiltClient() && !getState()) toast('Tailored isn’t ready for X’s new viewer yet', 'showing X’s order meanwhile', mode);
+      else toast(mode === 'creator' ? `@${post.user}’s videos` : mode === 'tailored' ? 'Tailored · ranked on this device' : 'Algorithmic · X’s order', '', mode);
       verify(post);
     }, 80);
     return true;
@@ -3811,6 +3843,21 @@
       if (n.querySelector(X.like) || n.querySelector(X.bookmark)) return n;
     }
     return null;
+  }
+  // The outermost box around a video that holds no other slide's video
+  // (rebuilt client: its slides have no like/bookmark test ids).
+  function slideAround(v) {
+    const feed = feedEl();
+    if (!v || !feed) return null;
+    const mid = (r) => (r.top + r.bottom) / 2;
+    const at = mid(v.getBoundingClientRect());
+    const h = feed.clientHeight || innerHeight;
+    let slide = null;
+    for (let n = v.parentElement; n && n !== feed && feed.contains(n); n = n.parentElement) {
+      if ([...n.querySelectorAll('video')].some((o) => Math.abs(mid(o.getBoundingClientRect()) - at) > h / 2)) break;
+      slide = n;
+    }
+    return slide;
   }
   // X's button for the current video: in its slide, else level with it
   // outside the feed, else the only one outside the feed.
@@ -5804,8 +5851,23 @@ ${ink}${clear}`;
       const hi = Math.max(8, innerHeight - h - below - 8);
       return settings.tucked && !revealed ? [8 - h - PILL_GAP, hi] : [8, hi];
     }
+    // Short windows (a laptop at 600-odd px): shrink the controls until the
+    // rail and its hide button fit, down to half size.
+    function fitRail() {
+      const base = settings.size * SIZE_BASE;
+      let f = 1;
+      wrap.style.setProperty('--cs', String(base));
+      for (let i = 0; i < 3; i++) { // text scales separately, so settle in a few steps
+        const need = rail.offsetHeight + PILL_GAP + pill.offsetHeight + 16;
+        if (need <= innerHeight) break;
+        f = Math.max(0.5, f * (innerHeight - 16) / (need - 16));
+        wrap.style.setProperty('--cs', String(base * f));
+        if (f === 0.5) break;
+      }
+    }
     function place() {
       if (!rail || rail.hidden) return;
+      fitRail();
       const pos = settings.pos ?? { h: 'left', x: MARGIN / innerWidth, y: 0.4 }; // default: left, a little above the middle
       const w = rail.offsetWidth; // layout size, ignores transforms
       const h = rail.offsetHeight;
@@ -6732,7 +6794,7 @@ ${ink}${clear}`;
     function syncLook() {
       if (!wrap) return;
       wrap.style.setProperty('--ts', String(settings.size * TEXT_BASE));
-      wrap.style.setProperty('--cs', String(settings.size * SIZE_BASE)); // controls scale too
+      wrap.style.setProperty('--cs', String(settings.size * SIZE_BASE)); // controls scale too (place() fits short windows)
       // Help is laid out at 60 % of the controls' scale (the user's reference: the whole
       // guide on screen at 100 % browser zoom, as tight as it looked at 60 %)
       help?.style.setProperty('--cs', String(settings.size * SIZE_BASE * HELP_SCALE));
