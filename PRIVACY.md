@@ -1,6 +1,6 @@
 # Privacy policy
 
-Vibe Scroll for X (browser extension and userscript). Last updated 2026-12-06 (1.1.15).
+Vibe Scroll for X (browser extension and userscript). Last updated 2026-12-06 (1.1.16).
 
 **No developer-operated analytics or data collection. Ranking runs in your browser. Choosing Tailored lets it search X with your account, as described below.**
 
