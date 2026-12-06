@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.12
+// @version      1.1.14
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -98,7 +98,7 @@
   const DIAG_FEED = ['related', 'creator', 'tailored'];
   const DIAG_OPS = ['nav.step', 'feed.switch', 'feed.open', 'viewer.close', 'action.like', 'action.bookmark', 'action.repost',
     'taste.super_like', 'taste.less', 'taste.profile_apply', 'taste.profile_save', 'taste.profile_revert', 'taste.profile_edit',
-    'taste.branch_on', 'taste.branch_off', 'taste.branch_save', 'taste.reset_session', 'taste.clear', 'discovery.search', 'recovery.reseek'];
+    'taste.branch_on', 'taste.branch_off', 'taste.branch_save', 'taste.reset_session', 'taste.clear', 'discovery.search', 'recovery.retry', 'recovery.reseek'];
   const DIAG_OUTCOMES = ['succeeded', 'failed', 'canceled', 'timeout', 'blocked'];
   const DIAG_REASONS = ['confirmed', 'noop', 'superseded', 'left', 'teardown', 'evicted', 'cleared', 'handoff', 'no_feed', 'no_clip', 'no_button',
     'prepare', 'busy', 'storage', 'limit', 'name', 'missing', 'signed_out', 'meta', 'http', 'aborted', 'dropped', 'error', 'pressed', 'other'];
@@ -142,6 +142,8 @@
     'viewer.feed_missing': ['warn', 'viewer', { ms: 'ms' }],
     'viewer.feed_found': ['info', 'viewer', { ms: 'ms' }],
     'viewer.clip': ['info', 'viewer', { pos: 'i', ms: 'ms' }],
+    'viewer.media_binding': ['info', 'viewer', { alignment: ['unknown', 'match', 'different'] }],
+    'viewer.comments': ['info', 'viewer', { alignment: ['closed', 'unknown', 'match', 'different'] }],
     'viewer.no_media': ['warn', 'viewer', { ms: 'ms' }],
     'playback.attach': ['info', 'playback', { stream: ['mse', 'file', 'none'], twins: 'i', loop: 'b', ...mediaState }],
     'playback.detached': ['info', 'playback', {}],
@@ -174,6 +176,7 @@
       lengthOut: 'i', closeInPool: 'i', closeServed: 'i', slots: 'i', xPicks: 'i', ranked: 'i', replayed: 'i', explicit: 'i', passive: 'i', own: 'b', ms: 'n' }],
     'tailored.page_skipped': ['debug', 'tailored', { viewer: 'b', mode: DIAG_FEED, off: 'b' }, 'a'],
     'tailored.fallback': ['warn', 'tailored', { err: 'err' }],
+    'taste.branch_progress': ['info', 'taste', { count: 'i' }],
     'taste.branch_preview': ['debug', 'taste', { another: 'b' }, 'a'],
     'discovery.backoff': ['warn', 'discovery', { status: 'i', waitMs: 'ms' }],
     'storage.write_failed': ['warn', 'storage', { key: DIAG_STORE, err: 'err' }, 'a'],
@@ -394,10 +397,10 @@
     }
     // ----- temporary references: counters per page, never X ids or anything derived from them -----
     // A clip is the video element on screen (held weakly, so no element is kept alive).
-    function clipRef(media) {
+    function clipRef(media, fresh = false) {
       if (!media || typeof media !== 'object') { s.clip = null; return null; }
       let ref = s.clips.get(media);
-      if (!ref) s.clips.set(media, (ref = `c${++s.clipSeq}`));
+      if (!ref || fresh) s.clips.set(media, (ref = `c${++s.clipSeq}`));
       s.clip = ref;
       return ref;
     }
@@ -457,7 +460,7 @@
           usage: { events: live(), bytes: s.bytes, kept: s.kept.length, keptBytes: s.keptBytes, openOps: s.open.size, aggSlots: s.agg.size },
           counters: { ...s.counters, evicted: { ...s.counters.evicted }, rejectedNames: Object.fromEntries(s.rejectedNames) },
         },
-        operations: { open: [...s.open.values()].map((h) => ({ operation: h.ref, kind: h.kind, ageMs: Math.round(now() - h.t0) })), done: s.opLog.map((o) => ({ ...o })) },
+        operations: { open: [...s.open.values()].map((h) => ({ operation: h.ref, kind: h.kind, clipFrom: h.clip, ageMs: Math.round(now() - h.t0) })), done: s.opLog.map((o) => ({ ...o })) },
         events: all,
       };
     }
@@ -498,11 +501,17 @@
       const t = trouble[0];
       const st = t.data?.ready !== undefined ? ` (readyState ${t.data.ready ?? '?'}, networkState ${t.data.net ?? '?'}, ${t.data.visible === false ? 'tab hidden' : 'tab visible'}${t.data.paused ? ', paused' : ''}${t.data.aheadMs !== undefined ? `, ${t.data.aheadMs} ms buffered ahead` : ''})` : '';
       const rec = snap.operations.done.filter((o) => o.kind === 'recovery.reseek' && (o.clipFrom === clip));
-      const open = snap.operations.open.filter((o) => o.kind === 'recovery.reseek');
+      const open = snap.operations.open.filter((o) => o.kind === 'recovery.reseek' && o.clipFrom === clip);
       const recText = rec.length
         ? rec.map((o) => `recovery ${o.operation} (#${o.startSeq}) → ${o.outcome}${o.outcome === 'timeout' ? ' (progress not confirmed)' : o.outcome === 'succeeded' ? ' (progress resumed)' : ''}${o.reason && o.reason !== 'confirmed' ? `, ${o.reason}` : ''} after ${o.ms} ms (#${o.endSeq})`).join('; ')
         : open.length ? 'recovery in progress' : 'no recovery attempted';
       out.push(`Clip ${clip}: last confirmed stage “${last ? last[0] : 'none'}”${last ? ` (#${last[1]})` : ''}; ${next ? `“${next}” not confirmed` : 'all stages reached'}; first problem ${t.event} #${t.seq}${st}${trouble.length > 1 ? `, ${trouble.length - 1} more` : ''}; ${recText}.`);
+    }
+    for (const gap of ev.filter((r) => ['viewer.no_media','viewer.feed_missing'].includes(r.event)).slice(-3)) {
+      const retry = snap.operations.done.find((o) => o.kind === 'recovery.retry' && o.startSeq > gap.seq &&
+        ev.some((r) => r.seq === o.startSeq && r.viewer === gap.viewer) &&
+        !ev.some((r) => r.seq > gap.seq && r.seq < o.startSeq && ['viewer.clip','viewer.exit','viewer.no_media','viewer.feed_missing'].includes(r.event)));
+      out.push(`Viewer ${gap.viewer}: ${gap.event === 'viewer.no_media' ? 'feed found; active media attachment unconfirmed' : 'viewer entered; feed attachment unconfirmed'} (#${gap.seq}); ${retry ? 'retry ' + retry.outcome : 'no completed retry recorded'}.`);
     }
     const ops = snap.operations.done.filter((o) => o.outcome === 'timeout' || o.outcome === 'failed');
     const byKind = {};
@@ -597,7 +606,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.12'; // keep in step with @version
+  const VERSION = '1.1.14'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -1629,16 +1638,6 @@
     return { WEIGHTS, PREFS, BANDS, bandOf, freshness, fitsLength, bandDistance, lengthFit, byLength, prior, context, groupMatch, score };
   })();
 
-  // Tailored feed: choose the next slots from scored candidates. Pure.
-  // Greedy, slot by slot:
-  //  - best score after a variety penalty (similarity to the last 3 picks),
-  //  - at most 1 post per creator in any 5 slots and 2 in any 20,
-  //  - every 6th slot is X's own next pick (native order, discovery), so new
-  //    topics still appear,
-  //  - every 6th slot, offset by 3, ranks by the whole session's interests
-  //    without the recent-intent layer, so earlier interests keep a seat,
-  //  - nothing already shown; only the best 200 candidates are considered.
-  // With no feedback or likes yet, it keeps X's order and only applies the creator caps.
   const XVSCompose = (() => {
     const F = typeof XVSFeatures !== 'undefined' ? XVSFeatures : require('./features.js');
     const R = typeof XVSRank !== 'undefined' ? XVSRank : require('./rank.js');
@@ -1652,7 +1651,7 @@
     }
 
     // candidates: records (new page + cache); returns { order: [rec], explore: [bool], cold }
-    function compose({ candidates, recent = [], shown = new Set(), profile, corpus, now, pageSize, slots, opts = OPTS, weights, prefs, groups = null, offset = 0 }) {
+    function compose({ candidates, recent = [], shown = new Set(), profile, corpus, now, pageSize, slots, opts = OPTS, weights, prefs, groups = null, offset = 0, mediaOf = () => [] }) {
       const ctx = R.context(profile, corpus, now, pageSize, weights, prefs, groups);
       // opts.own (Your taste, far stop): only your own search finds, ranked even before any feedback, never X's pick
       const cold = !opts.own && profile.feedbacks === 0 && !profile.likes;
@@ -1692,6 +1691,7 @@
       for (let k = 0; k < n; k++) {
         const short = counts(picks, opts.capShort[0]);
         const long = counts(picks, opts.capLong[0]);
+        if (!alive.some(Boolean)) break;
         const fits = (i) => (short.get(cand[i].creator) || 0) < opts.capShort[1] && (long.get(cand[i].creator) || 0) < opts.capLong[1];
         let anyFits = false;
         for (let i = 0; i < m && !anyFits; i++) anyFits = alive[i] && fits(i);
@@ -1715,6 +1715,10 @@
           }
         }
         alive[pick] = 0;
+        const keys = mediaOf(cand[pick]);
+        if (keys.length) for (let i = 0; i < m; i++) {
+          if (alive[i] && mediaOf(cand[i]).some((key) => keys.includes(key))) alive[i] = 0;
+        }
         picks.push(cand[pick]);
         order.push(cand[pick]);
         explore.push(explored);
@@ -2090,7 +2094,7 @@
   function presetChoices(preset, base) {
     const typed = [...preset.typed];
     return savedShape({
-      ...base, typed,
+      ...base, typed, explore: 0,
       levels: Object.fromEntries(preset.typed.map((w, i) => [w, i < 2 ? 8 : 6])),
       lessWords: base.lessWords.filter((w) => !typed.includes(w)),
       locked: base.locked.filter((w) => base.lessWords.includes(w) && !typed.includes(w)),
@@ -2183,8 +2187,8 @@
   }
   const andList = (a) => (a.length > 2 ? `${a.slice(0, -1).join(', ')}, and ${a.at(-1)}` : a.join(a.some((x) => x.includes(' and ')) ? ', ' : ' and '));
   // The direction for this mix, skipping the ones in `tried` (all tried: start over).
-  // The first is the best fit; Try another direction shuffles (`shuffle`, a 0..1 draw).
-  function branchDirection(mix, tried = [], shuffle = null) {
+  // The first is the best fit; Suggest other draws from the best five (`shuffle`, a 0..1 draw).
+  function branchDirection(mix, tried = [], shuffle = null, stock = [], less = [], rand = Math.random) {
     const strength = {};
     const via = {}; // link -> your tags that lit it
     for (const [w, weight] of mix) {
@@ -2198,18 +2202,35 @@
     const mine = new Set(mix.flatMap(([w]) => tagWords(w)));
     const open = BRANCH_DIRECTIONS.filter((d) => !tried.includes(d.name));
     const pool = open.length ? open : BRANCH_DIRECTIONS;
-    let best = pool[0];
-    let top = -Infinity;
-    for (const d of pool) {
+    const allowed = (tag) => !less.some((word) => tagWords(word).some((w) => tagWords(tag).includes(w)));
+    const supply = new Map();
+    const support = (tag) => {
+      if (!supply.has(tag)) supply.set(tag, stock.reduce((n, words) => n + Number(tagWords(tag).every((w) => words.has(w))), 0));
+      return supply.get(tag);
+    };
+    const ranked = pool.filter((d) => d.tags.some(allowed)).map((d) => {
       const shared = d.tags.flatMap(tagWords).filter((x) => mine.has(x)).length;
-      const score = d.links.reduce((s, k) => s + (strength[k] || 0), 0) - 6 * shared;
-      if (score > top) { top = score; best = d; }
-    }
-    if (shuffle != null) best = pool[Math.min(pool.length - 1, Math.floor(shuffle * pool.length))];
+      const affinity = d.links.reduce((sum, k) => sum + (strength[k] || 0), 0) - 6 * shared;
+      const matches = d.tags.filter(allowed).reduce((sum, tag) => sum + Math.min(3, support(tag)), 0);
+      return { d, matches, score: affinity + matches * 2 };
+    }).sort((a, b) => b.score - a.score);
+    if (!ranked.length) return null;
+    const supported = ranked.filter((r) => r.matches > 0);
+    const shortlist = (supported.length ? supported : ranked).slice(0, 5);
+    const best = shortlist[shuffle == null ? 0 : Math.floor(shuffle * shortlist.length)].d;
+    const neighbors = BRANCH_DIRECTIONS.filter((d) => d !== best && d.links.some((k) => best.links.includes(k)))
+      .sort((a, b) => b.links.filter((k) => best.links.includes(k)).length - a.links.filter((k) => best.links.includes(k)).length);
+    // Its hidden pool: its own tags, then those of directions it shares links with (up to 40).
+    // Shuffled and drawn fresh for each suggestion: up to 7 distinct tags. Three of its own
+    // lead (the preview shows those, so they match its name); all 7 apply on activation.
+    const bank = [...new Set([...best.tags, ...neighbors.flatMap((d) => d.tags)])].filter(allowed).slice(0, 40);
+    const mixed = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const own = mixed(bank.filter((t) => best.tags.includes(t)));
+    const tags = [...own.slice(0, 3), ...mixed([...own.slice(3), ...bank.filter((t) => !best.tags.includes(t))])].slice(0, 7);
     const lit = best.links.filter((k) => strength[k] > 0).sort((a, b) => strength[b] - strength[a]).slice(0, 3);
     const from = [...new Set(lit.flatMap((k) => via[k]))].slice(0, 3);
     return {
-      name: best.name, line: best.line, tags: [...best.tags], searches: [...best.searches],
+      name: best.name, line: best.line, tags, searches: [...best.searches],
       connection: lit.length ? andList(lit.map((k) => BRANCH_LINKS[k][0])) : 'a fresh start', from,
       tried: open.length ? tried : [],
     };
@@ -2222,14 +2243,14 @@
     const light = base.typed.filter((w) => (w === anchor || base.locked.includes(w)) && !pick.tags.includes(w));
     const typed = [...pick.tags, ...light];
     return savedShape({
-      ...base, typed,
+      ...base, typed, explore: 0,
       levels: Object.fromEntries([...pick.tags.map((w, i) => [w, i < 2 ? 8 : 7]), ...light.map((w) => [w, 3])]),
       lessWords: base.lessWords.filter((w) => !typed.includes(w)),
       locked: base.locked.filter((w) => light.includes(w) || (base.lessWords.includes(w) && !typed.includes(w))),
     });
   }
   // </presets>
-  let branchView = null; // the preview: { sig, pick, seen }; stays while you look at it
+  let branchView = null; // session preview scoped to the active profile
   // Session layers and saved choices (docs/TAILORED.md, "What is kept"):
   //  - inferred evidence (Super Likes, Less on a topic, likes, watching, ...)
   //    lives in sessionStorage: kept on refresh and viewer exit, gone when the
@@ -2375,17 +2396,25 @@
     branchPreview(another = false) {
       if (!this.ready) return null;
       const on = this.branchState();
-      if (on) return on; // stable once on: its theme and tags never change
-      const mix = branchMix(this.choicesNow(), this.topTags(12));
-      const sig = mix.slice(0, 3).map(([w]) => w).sort().join('|');
-      const v = branchView;
-      const now = Date.now();
-      if (another || !v || (v.sig !== sig && now - v.seen > 20000)) {
-        const pick = branchDirection(mix, another && v ? [...v.pick.tried, v.pick.name] : [], another ? Math.random() : null);
-        branchView = { sig, pick, seen: now };
-        if (another) diag.ev('taste.branch_preview', { another: true });
-      } else v.seen = now;
-      return branchView.pick;
+      const v = branchView ?? readJSON(sessionStorage, BRANCH_KEY + ':preview');
+      if (!another && on && (!v || v.owner !== this.profileSwitch)) return on;
+      if (!another && v?.pick && v.owner === this.profileSwitch) return v.pick;
+      const stock = [];
+      const ids = new Set();
+      for (const it of this.pool.values()) {
+        if (!this.servable(it) || this.profile.hidden.has(it.rec.creator)) continue;
+        const key = it.media[0] ?? it.rec.id;
+        if (ids.has(key)) continue;
+        ids.add(key);
+        stock.push(new Set(tagWords(it.src.text)));
+      }
+      const tried = another ? [...(v?.pick?.tried ?? []), v?.pick?.name, on?.name].filter(Boolean) : [];
+      const pick = branchDirection(branchMix(this.choicesNow(), this.topTags(12)), tried, another ? Math.random() : null, stock, this.lessWords);
+      if (pick) {
+        branchView = { pick, owner: this.profileSwitch };
+        try { sessionStorage.setItem(BRANCH_KEY + ':preview', JSON.stringify(branchView)); } catch {}
+      }
+      return pick ?? on;
     },
     // The branch on now (this browser), or null. A profile applied elsewhere ends it.
     branchState() {
@@ -2402,8 +2431,11 @@
     applyBranch() {
       this.init();
       this.syncSaved();
-      if (!this.on() || this.branchState()) return null;
+      if (!this.on()) return null;
       const pick = this.branchPreview();
+      if (!pick) return null;
+      const inventory = [...this.pool.values()];
+      if (this.branchState() && !this.leaveBranch()) return null;
       this.save(); // this tab's session as it is now
       let original = null;
       let session = null;
@@ -2418,6 +2450,11 @@
       }
       try { if (session) sessionStorage.setItem(BRANCH_SESSION_KEY, session); } catch { /* no room: your saved choices still come back */ }
       this.forget(true);
+      for (const item of inventory) this.add(item.result, item.entry);
+      this.branchExhausted = false;
+      this.replayAllowed = false;
+      this.replayQueue = new Set();
+      branchView = null;
       for (const q of pick.searches) xSearch.forTopic(q, `branch:${q}`, true);
       return pick;
     },
@@ -2438,6 +2475,7 @@
         if (session) sessionStorage.setItem(SESSION_KEY, session);
         else sessionStorage.removeItem(SESSION_KEY);
       } catch { /* storage unavailable */ }
+      this.replayAllowed = this.branchExhausted = false;
       this.forget(true, true);
       return true;
     },
@@ -2447,9 +2485,9 @@
     saveBranch(name = '') {
       this.init();
       const b = this.branchState();
-      const pick = b ?? this.branchPreview();
+      const pick = this.branchPreview();
       if (!pick) return { error: 'Nothing to save' };
-      const choices = b ? this.choicesNow() : branchChoices(this.choicesNow(), pick);
+      const choices = b?.name === pick.name && b.tags.join('|') === pick.tags.join('|') ? this.choicesNow() : branchChoices(this.choicesNow(), pick);
       const list = savedProfiles();
       const want = profileName(name) || pick.name;
       const index = list.findIndex((item) => item.name.toLowerCase() === want.toLowerCase());
@@ -2522,6 +2560,12 @@
       this.hiddenNames = { ...c.hiddenNames };
       this.prefs = { explore: c.explore, bands: c.bands, age: c.age };
       this.applyLevels();
+    },
+    steering() {
+      if (this.activeProfile !== BRANCH) return this.prefs.explore;
+      const state = readJSON(sessionStorage, BRANCH_KEY + ':progress');
+      const count = state?.owner === this.profileSwitch ? state.count : 0;
+      return count >= 10 ? 0.5 : count >= 5 ? 0.25 : 0;
     },
     // Familiar <-> New, Length, Age (Algorithm manager).
     setPref(k, v) {
@@ -2602,6 +2646,12 @@
       try { localStorage.removeItem(TAILORED_KEY); } catch { /* storage unavailable */ }
       try { localStorage.removeItem(GATE_KEY); } catch { /* storage unavailable */ }
       try { localStorage.removeItem(BRANCH_KEY); sessionStorage.removeItem(BRANCH_SESSION_KEY); } catch { /* storage unavailable */ }
+      branchView = null;
+      this.replayAllowed = this.branchExhausted = false;
+      try {
+        sessionStorage.removeItem(BRANCH_KEY + ':preview');
+        sessionStorage.removeItem(BRANCH_KEY + ':progress');
+      } catch {}
       this.forget();
       return true;
     },
@@ -2635,6 +2685,9 @@
       const t = result?.__typename === 'TweetWithVisibilityResults' ? result.tweet : result;
       const l = t?.legacy;
       if (!t?.rest_id || !l || !(l.extended_entities?.media ?? []).some((m) => m?.type === 'video')) return null;
+      // A repost carries its original's video, but X's viewer can't play it as a slide of its
+      // own (its comments open, the video stays blank). The original is collected on its own.
+      if (l.retweeted_status_result || l.retweeted_status_id_str) return null;
       const u = t.core?.user_results?.result;
       return {
         id: t.rest_id,
@@ -2695,7 +2748,7 @@
       };
       walk(json, 0);
     },
-    servable(it) { return !this.shown.has(it.rec.id) && !it.liked && !(it.media ?? []).some((m) => this.shownMedia.has(m) || this.likedMedia.has(m)); },
+    servable(it) { return !repeats.viewTime(it) && !this.shown.has(it.rec.id) && !it.liked && !(it.media ?? []).some((m) => this.shownMedia.has(m) || this.likedMedia.has(m)); },
     // Any other GraphQL response: collect its video posts.
     capture(json) {
       this.init();
@@ -2741,19 +2794,44 @@
         page.forEach((e, i) => { this.pool.get(e.entryId.slice(6)).rec.xRank = i; });
         // Your taste, far stop: only clips your own searches found, never X's picks.
         // When they run out, your earlier finds come back shuffled while searching continues.
-        const own = this.prefs.explore === 0;
-        const mine = own ? [...this.pool.values()].filter((it) => it.mine && it.rec.id !== pin) : [];
-        let servable = [...this.pool.values()].filter((it) => this.servable(it) && (!own || it.mine)).map((it) => it.rec);
+        const intensity = this.steering();
+        const own = intensity === 0;
+        const branch = this.activeProfile === BRANCH && this.branchState();
+        const direction = branch && BRANCH_DIRECTIONS.find((d) => d.name === branch.name);
+        const theme = direction ? new Set(direction.links.flatMap((k) => [...linkWords[k]])) : null;
+        const nextSlot = this.served + 1;
+        const eligible = (it) => {
+          if (it.rec.id === pin || it.liked || this.profile.hidden.has(it.rec.creator) || it.media.some((k) => this.likedMedia.has(k))) return false;
+          if (!branch) return !own || it.mine;
+          const words = new Set(tagWords(it.src.text));
+          if (branch.tags.some((tag) => tagWords(tag).every((w) => words.has(w)))) return true;
+          if (own) return it.mine;
+          if (it.mine) return true;
+          if (nextSlot % 3 === 0 && theme && [...words].some((w) => theme.has(w))) return true;
+          return intensity >= 0.5 && nextSlot % exploreOpts(0.5).exploreEvery === 0;
+        };
+        const inventory = [...this.pool.values()].filter(eligible);
+        const replayItems = (own || branch) ? inventory.filter((it) => repeats.viewTime(it) > 0 &&
+          XVSRank.fitsLength(it.rec.dur, effectiveBands(this.prefs.bands))) : [];
+        replayItems.sort((a, b) => repeats.viewTime(a) - repeats.viewTime(b));
+        this.replayItem = replayItems[0] ?? null;
+        let servable = inventory.filter((it) => this.servable(it)).map((it) => it.rec);
         let replay = false;
-        if (own && !servable.length && mine.length) {
-          const recent = new Set(this.recent.slice(-Math.min(10, mine.length >> 1)).map((r) => r.id));
-          servable = mine.filter((it) => !it.liked && !recent.has(it.rec.id)).map((it) => it.rec);
+        if (!servable.length && (own || branch) && this.replayAllowed) {
+          servable = replayItems.filter((it) => !this.replayQueue?.has(it.rec.id)).slice(0, 1).map((it) => it.rec);
+          if (servable.length) this.replayQueue?.add(servable[0].id);
           replay = servable.length > 0;
+          // Explicit replay stays enabled until the branch changes.
         }
-        if (own && !mine.length && !this.ownEmpty) { ui.noteTaste(); toast('Nothing on your list yet · add a tag under More of', '', 'tailored'); }
-        this.ownEmpty = own && !mine.length;
-        if (replay && !this.ownReplay) toast('Replaying your list · searching for more', '', 'repeat');
-        this.ownReplay = replay;
+        if (own || branch) {
+          const exhausted = !servable.length;
+          if (exhausted && !this.branchExhausted) toast('No new matches · open Taste Profile for replay or another direction', '', 'tailored');
+          this.branchExhausted = exhausted;
+          if (exhausted) {
+            for (const e of page) entries.splice(entries.indexOf(e), 1);
+            continue;
+          }
+        }
         // Clip length: only the lengths you chose; when none is left, only the
         // nearest length that has clips (never any length), and you are told once.
         const { recs: candidates, nearest } = XVSRank.byLength(servable, effectiveBands(this.prefs.bands));
@@ -2764,12 +2842,12 @@
         // what creators and Communities usually post, from their clips in the pool (reco/infer.js)
         const groups = (this.groups = XVSInfer.build([...this.pool.values()].map((it) => it.rec), this.corpus, this.profile.hidden));
         // Only your list: one clip per page, so the next one is picked by your strongest tags right after each swipe
-        const slots = own ? 1 : Math.min(page.length, SHORT_PAGE);
+        const slots = own || branch ? 1 : Math.min(page.length, SHORT_PAGE);
         const composeAt = performance.now();
         const { order, explore } = XVSCompose.compose({
           candidates, recent: this.recent, shown: replay ? new Set() : this.shown, profile: this.profile, corpus: this.corpus,
-          now: Date.now(), pageSize: page.length, slots, offset: this.served,
-          opts: { ...XVSCompose.OPTS, ...exploreOpts(this.prefs.explore), own }, prefs: { bands: effectiveBands(this.prefs.bands), age: this.prefs.age }, groups,
+          now: Date.now(), pageSize: page.length, slots, offset: this.served, mediaOf: (rec) => this.pool.get(rec.id)?.media ?? [],
+          opts: { ...XVSCompose.OPTS, ...exploreOpts(intensity), own }, prefs: { bands: effectiveBands(this.prefs.bands), age: this.prefs.age }, groups,
         });
         const composeMs = performance.now() - composeAt;
         this.searchCommunity(groups);
@@ -3980,6 +4058,7 @@
     // end of creator feed: continue with related
     if (dir > 0 && urlMode() === 'creator' && atEnd(feed)) { op.end('canceled', { reason: 'handoff' }); return creatorDone(); }
     if (dir < 0 && feed.scrollTop < 2) return op.end('succeeded', { reason: 'noop' }); // already at the first clip: nothing to move
+    repeats.pendingMove = { dir, user: !['auto-scroll', 'hidden creator', 'download'].includes(src), at: performance.now() };
     xUiGuard(true);
     const p = xPager(feed);
     let via = p ? 'pager' : 'scroll';
@@ -3990,6 +4069,13 @@
       if (!live()) { op.end('canceled', { reason: 'left' }); return false; }
       return (was && currentVideo() !== was) || currentTweetId() !== wasId ? { via } : false;
     }, 1500, 100, () => mediaSync());
+    const height = feed.clientHeight || innerHeight;
+    const slot = Math.round(feed.scrollTop / height);
+    const neighbor = dir < 0 ? repeats.trail.filter((entry) => entry.slot < slot).at(-1) : repeats.trail.find((entry) => entry.slot > slot);
+    if (neighbor && Math.abs(neighbor.slot - slot) > 1) {
+      feed.scrollTo({ top: neighbor.slot * height, behavior: 'instant' });
+      return;
+    }
     if (p) {
       try {
         p.adjustFocusBy(dir);
@@ -4103,11 +4189,16 @@
 
   // The video at the vertical centre.
   function currentVideo() {
-    const mid = innerHeight / 2;
-    return feedVideos().find((v) => {
-      const r = v.getBoundingClientRect();
-      return r.top <= mid && r.bottom >= mid;
-    });
+    const feed = feedEl();
+    if (!feed) return null;
+    const bounds = feed.getBoundingClientRect();
+    const mid = (Math.max(0, bounds.top) + Math.min(innerHeight, bounds.bottom)) / 2;
+    const id = currentTweetId();
+    return [...feed.querySelectorAll('video')].filter((video) => {
+      const r = video.getBoundingClientRect();
+      const post = video.closest('article')?.querySelector('a[href*="/status/"] time')?.parentElement?.href?.match(/\/status\/(\d+)/)?.[1];
+      return (!post || !id || post === id) && r.width > 0 && r.top <= mid && r.bottom >= mid;
+    }).sort((a,b) => Number(b.readyState >= 2) - Number(a.readyState >= 2))[0] ?? null;
   }
   function togglePlay() {
     const v = currentVideo();
@@ -4256,24 +4347,74 @@
     saveSettings();
   }
 
-  // More discovery (was Skip repeats). A repeat is a post or media id already seen at a different
-  // position in the feed. Only forward moves skip; the first video never does.
-  const MAX_SKIPS = 6;
+  // Reservations belong to the current feed. Only a displayed frame records a view.
   const repeats = {
-    places: new Map(), // key -> first position
     last: null,
-    lastTop: 0,
-    skips: 0,
     served: new Set(), // keys X's pages already brought in this feed
-    seen: new Set(), // keys served in earlier feeds of this tab
+    seen: new Set(), // confirmed post and media keys
+    viewed: new Map(),
+    trail: [],
+    previousTop: 0,
+    sample: null,
+    viewTime(it) {
+      return Math.max(0, ...['t:' + it.rec.id, ...it.media.map((k) => 'm:' + k)].map((k) => this.viewed.get(k) || 0));
+    },
+    observe() {
+      const id = this.last;
+      const video = currentVideo();
+      if (!id || currentTweetId() !== id || document.hidden || !video || video.readyState < 2 || !video.videoWidth) return;
+      const source = video.currentSrc;
+      if (this.sample?.id === id && this.sample.video === video && this.sample.source === source) return;
+      const sample = this.sample = { id, video, source };
+      const confirm = () => {
+        if (this.sample !== sample) return;
+        if (document.hidden || currentVideo() !== video || currentTweetId() !== id || video.currentSrc !== source || !live()) {
+          this.sample = null;
+          return;
+        }
+        const keys = this.keysOf(id);
+        for (const media of tailored.pool?.get(id)?.media ?? []) keys.push('m:' + media);
+        const actual = X.mediaIdInUrl.exec(source)?.[1];
+        const known = keys.filter((k) => k.startsWith('m:'));
+        if (actual && known.length && !known.some((k) => k.match(/\d+$/)?.[0] === actual)) { this.sample = null; return; }
+        if (actual) keys.push('m:' + actual);
+        const fresh = !keys.some((k) => this.viewed.has(k) || this.seen.has(k));
+        for (const k of keys) { this.viewed.delete(k); this.viewed.set(k, Date.now()); this.seen.add(k); }
+        while (this.viewed.size > 5000) this.viewed.delete(this.viewed.keys().next().value);
+        const feed = feedEl();
+        const slot = Math.round(feed.scrollTop / (feed.clientHeight || innerHeight));
+        if (!this.trail.some((entry) => entry.slot === slot && entry.id === id)) {
+          this.trail.push({ slot, id });
+          this.trail.sort((a, b) => a.slot - b.slot);
+        }
+        if (!fresh || this.direction <= 0 || feedNow() !== 'tailored' || tailored.activeProfile !== BRANCH) return;
+        const progress = readJSON(sessionStorage, BRANCH_KEY + ':progress') ?? {};
+        const count = progress.owner === tailored.profileSwitch ? progress.count : 0;
+        if (count >= 10) return;
+        const next = count + 1;
+        try { sessionStorage.setItem(BRANCH_KEY + ':progress', JSON.stringify({ owner: tailored.profileSwitch, count: next })); } catch { return; }
+        if (next === 5 || next === 10) {
+          tailored.setPref('explore', next === 5 ? 0.25 : 0.5);
+          ui.refreshTaste();
+        }
+        diag.ev('taste.branch_progress', { count: next });
+      };
+      if (typeof video.requestVideoFrameCallback === 'function' && !video.paused) video.requestVideoFrameCallback(confirm);
+      else if (video.currentTime > 0 || video.getVideoPlaybackQuality?.().totalVideoFrames > 0) confirm();
+      else this.sample = null;
+    },
     newFeed() {
-      for (const k of this.served) this.seen.add(k);
+      this.trail = [];
+      this.sample = null;
+      this.previousTop = 0;
+      if (tailored.ready) {
+        tailored.shown.clear();
+        tailored.shownMedia.clear();
+      }
       if (this.seen.size > 5000) this.seen = new Set([...this.seen].slice(-3000));
       this.served.clear();
-      this.places.clear();
       this.last = null;
-      this.lastTop = 0;
-      this.skips = 0;
+      this.pendingMove = null;
     },
     // keys: the post id and each media id
     keysOf(id) {
@@ -4302,10 +4443,20 @@
         if (Array.isArray(o.entries) && o.entries.some((e) => e?.entryId)) {
           const tweets = o.entries.filter((e) => /^tweet-\d+$/.test(e?.entryId ?? '') && e.entryId !== `tweet-${pin}`); // the post you opened stays
           const keyed = tweets.map((e) => [e, this.resultKeys(e.content?.itemContent?.tweet_results?.result)]);
-          const repeat = keyed.filter(([, k]) => k.length && k.some((x) => this.served.has(x)));
-          if (repeat.length && repeat.length < tweets.length) { // never empty a page: X would stop paging
+          const reserved = new Set(this.served);
+          const repeat = keyed.filter(([, keys]) => {
+            if (keys.some((k) => reserved.has(k))) return true;
+            for (const key of keys) reserved.add(key);
+            return false;
+          });
+          if (repeat.length && (repeat.length < tweets.length || !o.entries.some((e) => e.entryId?.startsWith('cursor')))) {
             for (const [e] of repeat) o.entries.splice(o.entries.indexOf(e), 1);
             dropped += repeat.length;
+          }
+          // Keep one entry on an otherwise empty cursor page so the client can request the next page.
+          if (repeat.length && repeat.length === tweets.length && o.entries.some((e) => e.entryId?.startsWith('cursor'))) {
+            const oldest = [...repeat].sort((a, b) => Math.max(0, ...a[1].map((k) => this.viewed.get(k) || 0)) - Math.max(0, ...b[1].map((k) => this.viewed.get(k) || 0)))[0];
+            for (const pair of repeat) if (pair !== oldest) { o.entries.splice(o.entries.indexOf(pair[0]), 1); dropped++; }
           }
           const kept = keyed.filter(([e]) => o.entries.includes(e));
           const old = settings.skipRepeats ? kept.filter(([, k]) => k.some((x) => this.seen.has(x))) : [];
@@ -4331,24 +4482,15 @@
       const id = currentTweetId();
       const feed = feedEl();
       const top = feed?.scrollTop ?? 0;
-      if (!id || id === this.last) return false;
-      const place = Math.round(top / (feed?.clientHeight || innerHeight));
-      const forward = top > this.lastTop;
+      if (!id || !feed || id === this.last) return false;
       const first = this.last === null;
       this.last = id;
-      this.lastTop = top;
-      const keys = this.keysOf(id);
-      const repeat = settings.skipRepeats && forward && !first && keys.some((k) => this.places.has(k) && this.places.get(k) !== place);
-      if (repeat && this.skips < MAX_SKIPS) {
-        this.skips++;
-        diag.ev('feed.repeat_skipped', { n: this.skips });
-        toast(this.skips > 1 ? `Skipped ${this.skips} repeats` : 'Skipped a repeat', '', 'repeat');
-        step(1, 'repeat');
-        return true;
-      }
-      if (repeat) toast('Only repeats ahead', '', 'repeat');
-      this.skips = 0;
-      for (const k of keys) if (!this.places.has(k)) this.places.set(k, place);
+      const pending = this.pendingMove;
+      const recentMove = pending && performance.now() - pending.at < 1500;
+      this.direction = first ? 0 : recentMove ? (pending.user ? pending.dir : 0) : Math.sign(top - this.previousTop);
+      this.pendingMove = null;
+      this.previousTop = top;
+      this.sample = null;
       return true;
     },
   };
@@ -4594,7 +4736,7 @@ ${X.drawer} svg { filter: ${B['halo-thin']}; }`
       : light !== xLight ? `${X.drawer} * { color: ${T['drawer-ink']} !important; border-color: ${T['drawer-line']} !important; }` : '';
     const legibility = minimal ? '' : `text-shadow: ${B['dark-ink-shadow']};`;
     const clear = minimal || light !== xLight ? `\n${X.drawer} div:not([role="button"]) { background-color: transparent !important; }` : '';
-    const css = `${X.drawer} { position: fixed !important; top: 12px; right: 12px; bottom: var(--xvs-drawer-bottom, 12px); width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; ${panel} ${legibility} }
+    const css = `${X.drawer} { position: fixed !important; top: 12px !important; right: 12px !important; bottom: var(--xvs-drawer-bottom, 12px) !important; height: auto !important; max-height: calc(100dvh - 12px - var(--xvs-drawer-bottom, 12px)) !important; width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; ${panel} ${legibility} }
 ${X.drawer} > * { flex: 1 1 auto; width: 100% !important; min-height: 0; background: transparent !important; border: 0 !important; }
 ${X.drawer} :is([data-testid="cellInnerDiv"], article) { background: transparent !important; }
 ${ink}${clear}`;
@@ -4606,9 +4748,19 @@ ${ink}${clear}`;
   let commentsOpen = false;
   let drawerTries = 0;
   let drawerWas = false;
+  let drawerAlignment = 'closed';
   function syncComments() {
     const want = live() && commentsOpen;
-    const has = !!drawerEl();
+    const drawer = drawerEl();
+    const has = !!drawer;
+    const id = currentTweetId();
+    const link = drawer?.querySelector('article a[href*="/status/"] time')?.closest('a');
+    const drawerPost = link?.pathname.match(/\/status\/(\d+)/)?.[1];
+    const alignment = !has ? 'closed' : !drawerPost || !id ? 'unknown' : drawerPost === id ? 'match' : 'different';
+    if (alignment !== drawerAlignment) {
+      drawerAlignment = alignment;
+      diag.ev('viewer.comments', { alignment });
+    }
     if (has !== drawerWas) { drawerWas = has; ui.placeCap(); }
     if (want) paintDrawer();
     else if (!has) drawerStyle.remove();
@@ -5565,6 +5717,10 @@ ${ink}${clear}`;
   .profile-row .psum.hint.ask { color: var(--warn); }
   /* Branch your taste: a card on a light taste-gradient accent, a little stronger while it's on */
   .branch { display: grid; gap: calc(3px * var(--cs, 1)); margin: calc(2px * var(--cs, 1)) 0 calc(4px * var(--cs, 1)); padding: calc(6px * var(--cs, 1)) calc(7px * var(--cs, 1)); border-radius: var(--r-row); background: linear-gradient(105deg, hsl(var(--taste-start) / .14), hsl(var(--taste-end) / .1)); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.3; }
+  .video-retry { position: fixed; top: 50%; left: var(--retry-x, 50%); transform: translate(-50%, -50%); pointer-events: auto; background: var(--card); color: var(--fg); }
+  .trk[aria-disabled="true"] { cursor: default; }
+  .trhint .bstat { color: var(--fg); font-weight: 600; }
+  .branch-active { background: linear-gradient(100deg,hsl(var(--taste-start)),hsl(var(--taste-end))); background-clip: text; color: transparent; }
   .branch.on { background: linear-gradient(105deg, hsl(var(--taste-start) / .26), hsl(var(--taste-end) / .2)); }
   .branch .bname { display: flex; align-items: center; gap: calc(5px * var(--cs, 1)); font-weight: 700; }
   .branch .bname .tbadge, .bbar .tbadge { width: calc(14px * var(--cs, 1)); height: calc(14px * var(--cs, 1)); }
@@ -6343,6 +6499,7 @@ ${ink}${clear}`;
   const ui = (() => {
     let wheelSeek = () => {};
     let spdBtn = null;
+    let retryButton, retryPost, retrySince = 0, retryTries = 0;
     let capOpen, syncFollow = () => {};
     let helpStep, host, root, wrap, guide, startBtn, rail, pill, tuckBtn, pillTime, pillCur, pillDur, powerBtn, help, toastEl, clipSource, panel, volPop, capGroup, capBox, capText, capPin, capUser, capAv;
     let tasteBtn, tastePop, tasteSettings, obAgain;
@@ -6351,7 +6508,7 @@ ${ink}${clear}`;
     let seekBar, fillEl, bufEl, ghostEl, knobEl, hoverTime, curEl, durEl, seekA, seekB;
     let glassOpacityRow, glassOpacityInput, glassOpacityOutput, overlayRow, startRow, resolutionRow;
     let syncDownload = () => {};
-    let mainView, subView, subTitle, subList, subNote, speedValue, qualityValue, lookValue, skipRow, barRow, capRow, brightRow, tipsRow, guideRow, dlRow, themeRow, sizeMinus, sizePlus, sizeLabel;
+    let mainView, subView, subTitle, subList, subNote, speedValue, qualityValue, lookValue, gradientValue, skipRow, barRow, capRow, brightRow, tipsRow, guideRow, dlRow, themeRow, sizeMinus, sizePlus, sizeLabel;
     const menus = () => [[panel, cogBtn], [volPop, volBtn], [help, null], [tastePop, tasteBtn]];
     const shown = () => (settings.tucked || settings.off ? pill : rail); // powered off: the parked power button
 
@@ -6650,6 +6807,7 @@ ${ink}${clear}`;
 
     function refreshTaste() {
       if (!tastePop || tastePop.hidden) return;
+      tastePop.querySelector('.trk[aria-disabled="true"]')?.dispatchEvent(new Event('branchstage'));
       if (wheelTasteTune && wheelTasteTune === tasteTune) return;
       if (tastePop.querySelector('.meter.drag, .trk.drag')) return; // never under a drag
       if (editingTaste()) {
@@ -6752,6 +6910,26 @@ ${ink}${clear}`;
           if (e.key === 'Escape') closeAll(true);
         });
         paint(i);
+        if (label === 'Your taste or surprises' && tailored.branchState()) {
+          track.setAttribute('aria-disabled', 'true');
+          const status = el('span', { class: 'bstat' }, 'Branch your taste ', el('b', { class: 'branch-active' }, '[Active]'), ' · Adjusting taste');
+          const syncStage = () => {
+            i = at(tailored.steering());
+            paint(i);
+            note.prepend(status, el('br'));
+          };
+          syncStage();
+          track.addEventListener('branchstage', syncStage);
+          const pulse = (e) => {
+            if (e.type === 'keydown' && !['Enter',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            for (const anim of status.getAnimations()) anim.cancel();
+            if (!reducedMotion()) status.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], { duration: 420, iterations: 3 });
+          };
+          track.addEventListener('pointerdown', pulse, true);
+          track.addEventListener('keydown', pulse, true);
+        }
         return [el('div', { class: 'trange' }, el('span', {}, ends[0]), track, el('span', {}, ends[1])), note];
       };
       // Tag chips with a 1-10 strength, for More of and Less of alike. Click a
@@ -6876,18 +7054,7 @@ ${ink}${clear}`;
         b.onclick = (e) => { tasteTab = t; tasteTune = null; profileMenuOpen = false; profileRename = ''; redraw(); if (!e.detail) refocus(`[data-tab="${t}"]`); };
         return b;
       }));
-      const settingsButton = iconButton('taste-cog', 'Algorithm manager settings', null, P.cog, {
-        class: 'ib taste-cog', 'aria-haspopup': 'dialog', 'aria-expanded': String(!tasteSettings.hidden), 'aria-controls': 'taste-settings',
-      });
-      settingsButton.onclick = (e) => {
-        if (!tasteSettings.hidden) { closeTasteSettings(true); return; }
-        tasteSettings.hidden = false;
-        settingsButton.setAttribute('aria-expanded', 'true');
-        renderTasteSettings();
-        tasteSettings.scrollTop = 0;
-        if (!e.detail) tasteSettings.querySelector('.choice[aria-pressed="true"]')?.focus({ preventScroll: true });
-      };
-      const tab = el('div', { class: 'taste-nav' }, tabs, settingsButton);
+      const tab = el('div', { class: 'taste-nav' }, tabs);
       const noted = [...tailored.profile.posts.values()].filter((e) => !e.saved).length;
       const reset = el('button', { type: 'button', class: 'tlink', 'aria-label': 'Start over: forget this session, keep your tags and settings' }, 'Start over');
       reset.onclick = () => {
@@ -6897,7 +7064,7 @@ ${ink}${clear}`;
         setTimeout(() => { if (reset.isConnected) { delete reset.dataset.sure; reset.textContent = 'Start over'; } }, 3000);
       };
       const foot = el('div', { class: 'tfoot' }, el('span', {}, noted ? `Session preference based on ${noted} clip${noted === 1 ? '' : 's'}` : 'Watch or like a few clips to start'), reset);
-      const pr = tailored.prefs;
+      const pr = { ...tailored.prefs, explore: tailored.steering() };
       // Searching on X (Steer): the queued searches; × drops one
       const queries = xSearch.queries();
       const words = (q) => q.replace(/\s*filter:\w+/g, '').replace(/\s+-\S+/g, '').trim().split(' OR ').join(' · ') + (/filter:follows/.test(q) ? ' · people you follow' : ''); // exclusions stay out of sight
@@ -7093,34 +7260,45 @@ ${ink}${clear}`;
         // then returns to your original taste.
         const br = tailored.branchPreview();
         const branchCard = br ? (() => {
-          const tryBtn = el('button', { type: 'button', class: 'tbtn bgo', id: 'taste-branch-try', 'aria-pressed': String(!!branchOn) },
-            ...(branchOn ? [svg(P.undo), 'Return to original taste'] : [svg(P.stars), 'Try this branch']));
+          const sameBranch = branchOn && br.name === branchOn.name && br.tags.join('|') === branchOn.tags.join('|');
+          const tryBtn = el('button', { type: 'button', class: 'tbtn bgo', id: 'taste-branch-try', 'aria-pressed': String(!!sameBranch) },
+            ...(sameBranch ? [svg(P.undo), 'Return to original taste'] : [svg(P.stars), 'Try this branch']));
           tryBtn.onclick = () => {
-            if (branchOn) {
+            if (sameBranch) {
               if (!tailored.leaveBranch()) return toast('Couldn’t return', '', 'tailored');
               toast('Back to your original taste', '', 'tailored');
             } else {
               const r = tailored.applyBranch();
               if (!r) return toast('Couldn’t start the branch', '', 'tailored');
-              toast(`Branch on · ${r.name}`, '', 'tailored');
+              // The active branch is confirmed inline in the card.
             }
             tasteTune = null;
             profileRename = '';
             redrawProfile('#taste-branch-try');
           };
-          const other = el('button', { type: 'button', class: 'tbtn', id: 'taste-branch-other' }, svg(P.repeat), 'Try another direction');
+          const other = el('button', { type: 'button', class: 'tbtn', id: 'taste-branch-other' }, svg('<path d="M12 21V4m-3 3 3-3 3 3M12 16 4 8m0 4V8h4m4 8 8-8m-4 0h4v4"/>'), 'Suggest other');
           other.onclick = () => { tailored.branchPreview(true); redrawProfile('#taste-branch-other'); };
           const keep = el('button', { type: 'button', class: 'tbtn', id: 'taste-branch-save' }, svg(P.save), 'Save as Taste profile');
           keep.onclick = () => { const r = tailored.saveBranch(); done(r.error, `Saved as “${r.name}”`, '#taste-branch-save'); };
           const searches = el('details', { class: 'bsearch' }, el('summary', {}, 'Discovery searches'),
             el('ul', {}, ...br.searches.map((q) => el('li', {}, q))));
           return el('section', { class: `branch${branchOn ? ' on' : ''}`, 'aria-label': `Branch your taste: ${br.name}${branchOn ? ', on' : ''}` },
-            el('div', { class: 'bname' }, tbadge(), el('b', {}, br.name), ...(branchOn ? [el('span', { class: 'bon' }, 'On')] : [])),
+            el('div', { class: 'bname' }, tbadge(), el('b', {}, br.name), ...(sameBranch ? [el('span', { class: 'bon' }, 'On')] : [])),
             el('div', { class: 'bline' }, br.line),
-            el('div', { class: 'btags' }, br.tags.join(' · ')),
-            el('div', { class: 'bconn' }, `Connection: ${br.connection}${br.from.length ? ` (from ${br.from.join(', ')})` : ''}`),
+            el('div', { class: 'btags' }, br.tags.slice(0, 3).join(' · ')),
+            ...(br.connection === 'a fresh start' ? [] : [el('div', { class: 'bconn' }, `Connection: ${br.connection}${br.from.length ? ` (from ${br.from.join(', ')})` : ''}`)]),
             searches,
-            el('div', { class: 'bact' }, tryBtn, ...(branchOn ? [] : [other]), keep));
+            el('div', { class: 'bact' }, tryBtn, other, ...(tailored.branchExhausted && tailored.replayItem ? [tbtn(P.repeat, 'Replay this list', 'Allow the least recently viewed match', () => {
+              const item = tailored.replayItem;
+              if (!item?.handle) return;
+              tailored.replayAllowed = true;
+              tailored.replayQueue = new Set([item.rec.id]);
+              const state = getState();
+              if (state) forget(state, item.rec.id);
+              repeats.newFeed();
+              navigate(viewerUrl(item.handle, item.rec.id, 'tailored'));
+              toast('Replaying your list', '', 'repeat');
+            })] : []), keep));
         })() : null;
         const list = el('div', { class: 'profile-list' },
           el('div', { class: 'pgrp' }, 'Your profiles', el('i', {}, `${own.length}/${TASTE_PROFILE_LIMIT}`)),
@@ -7161,10 +7339,10 @@ ${ink}${clear}`;
           }))
           : el('span', {}, ...withX(reason)))] : []),
         ...range('Your taste or surprises', ['Your taste', 'Surprises'], pr.explore, [0, 0.25, 0.5, 0.75, 1],
-          (v) => (v === 0 ? 'Only your list · clips your tags found, none from {X}’s algorithm' : `${['Close to your taste', 'Mostly your taste', 'Some surprises', 'More surprises', 'Lots of surprises'][Math.round(v * 4)]} · 1 in ${exploreOpts(v).exploreEvery} from {X}’s own algorithm`), (v) => tailored.setPref('explore', v)),
+          (v) => (v === 0 ? 'Only your taste · clips your tags found, none from {X}’s algorithm' : `${['Close to your taste', 'Mostly your taste', 'Some surprises', 'More surprises', 'Lots of surprises'][Math.round(v * 4)]} · 1 in ${exploreOpts(v).exploreEvery} from {X}’s own algorithm`), (v) => tailored.setPref('explore', v)),
         steeringOptions,
         el('div', { id: 'taste-steering-options', ...(steeringOptionsOpen ? {} : { hidden: '' }) },
-          el('div', { class: 'tdisc' }, disc, el('span', { class: 'tnone', id: 'more-discovery-hint' }, settings.skipRepeats ? 'Moves or skips recognized repeats. Some may still appear.' : 'Filters known queue duplicates. Playback skips are off.')),
+          el('div', { class: 'tdisc' }, disc, el('span', { class: 'tnone', id: 'more-discovery-hint' }, settings.skipRepeats ? 'Moves previously viewed clips later in supported feeds.' : 'Filters duplicate posts and videos from the queue.')),
           el('div', { class: 'tdisc' }, learn, el('span', { class: 'tnone', id: 'reply-text-hint' }, settings.learnReplies ? 'Your posted replies can help identify topics.' : 'Tailored ignores the text of your replies.'))),
         el('div', { class: 'grp' }, 'More of', ...(top.length ? [el('i', {}, morePop ? '− / +, scroll or drag' : 'click or scroll for strength')] : [])),
         more,
@@ -7180,15 +7358,16 @@ ${ink}${clear}`;
       placePop(more, morePop);
     }
     function renderTasteSettings() {
+      const target = subList;
       const reset = el('button', { type: 'button', class: 'menurow', id: 'taste-wipe' },
-        svg(P.tailored), el('span', { class: 'mt' }, Date.now() < tasteClearUntil ? 'Reset including locked tags?' : 'Reset current Taste'));
+        svg(P.tailored), el('span', { class: 'mt' }, Date.now() < tasteClearUntil ? 'Reset including locked tags?' : 'Reset taste profile'));
       reset.onclick = () => {
         if (Date.now() >= tasteClearUntil) {
           tasteClearUntil = Date.now() + 4000;
           clearTimeout(tasteClearTimer);
           tasteClearTimer = setTimeout(() => {
-            const label = tasteSettings.querySelector('#taste-wipe .mt');
-            if (label && Date.now() >= tasteClearUntil) label.textContent = 'Reset current Taste';
+            const label = target.querySelector('#taste-wipe .mt');
+            if (label && Date.now() >= tasteClearUntil) label.textContent = 'Reset taste profile';
           }, 4050);
         } else {
           tasteClearUntil = 0;
@@ -7196,7 +7375,7 @@ ${ink}${clear}`;
           toast('Tailored taste reset in every tab', '', 'tailored');
         }
         renderTasteSettings();
-        tasteSettings.querySelector('#taste-wipe')?.focus({ preventScroll: true });
+        target.querySelector('#taste-wipe')?.focus({ preventScroll: true });
       };
 
       const palettes = Object.entries(TOKENS.tastePalettes).map(([id, [label]]) => {
@@ -7204,7 +7383,8 @@ ${ink}${clear}`;
           settings.tastePalette = id;
           saveSettings();
           syncTheme();
-          for (const option of tasteSettings.querySelectorAll('[data-palette]')) {
+          gradientValue.textContent = label;
+          for (const option of target.querySelectorAll('[data-palette]')) {
             option.setAttribute('aria-pressed', String(option.dataset.palette === id));
           }
         });
@@ -7217,7 +7397,7 @@ ${ink}${clear}`;
         row.insertBefore(swatch, row.lastChild);
         return row;
       });
-      tasteSettings.replaceChildren(el('div', { class: 'grp' }, 'Taste gradient'), ...palettes, reset);
+      target.replaceChildren(...palettes, reset);
       placeMenus();
     }
     function closeTasteSettings(refocus) {
@@ -7361,6 +7541,7 @@ ${ink}${clear}`;
       if (!panel) return;
       speedValue.textContent = settings.speed === 1 ? 'Normal' : `${settings.speed}×`;
       lookValue.textContent = LOOKS.find(([k]) => k === settings.look)[1];
+      gradientValue.textContent = TOKENS.tastePalettes[settings.tastePalette]?.[0] ?? '';
       overlayRow.setAttribute('aria-checked', String(settings.xOverlay));
       startRow.setAttribute('aria-checked', String(settings.startOnVideos));
       resolutionRow.setAttribute('aria-checked', String(settings.resolutionNotice));
@@ -7408,9 +7589,10 @@ ${ink}${clear}`;
       view = next;
       mainView.hidden = next !== 'main';
       subView.hidden = next === 'main';
-      subTitle.textContent = { speed: 'Playback speed', quality: 'Video quality', look: 'Look' }[next] ?? '';
+      subTitle.textContent = { speed: 'Playback speed', quality: 'Video quality', look: 'Look', gradient: 'Taste gradient' }[next] ?? '';
       resolutionRow.hidden = next !== 'quality';
       syncPanel();
+      if (next === 'gradient') { setNote(''); renderTasteSettings(); }
       (panel.querySelector(next === 'main' ? '.menurow' : '.choice:is([aria-checked="true"], [aria-pressed="true"])') ?? panel.querySelector('button'))?.focus({ preventScroll: true });
       placeMenus();
     }
@@ -7467,7 +7649,7 @@ ${ink}${clear}`;
       if (shortDrawer && shortDrawer !== xs) { shortDrawer.style.removeProperty('max-height'); shortDrawer.style.removeProperty('overflow-y'); shortDrawer = null; }
       if (!xs) return;
       if (gap == null) { xs.style.removeProperty('max-height'); xs.style.removeProperty('overflow-y'); shortDrawer = null; return; }
-      xs.style.setProperty('max-height', `calc(100% - ${gap}px)`);
+      xs.style.setProperty('max-height', `${Math.max(0, seekTop - xs.getBoundingClientRect().top - 8)}px`, 'important');
       xs.style.setProperty('overflow-y', 'auto');
       shortDrawer = xs;
     }
@@ -7476,7 +7658,7 @@ ${ink}${clear}`;
       const boxes = [rail, pill].filter((x) => x && !x.hidden).map((x) => x.getBoundingClientRect());
       const col = videoColumn();
       const key = `${col.left},${col.right}|${innerWidth}|${innerHeight}|${seekA.textContent.length}|${seekB.textContent.length}|${uiScale()}|${seekR.offsetWidth}|${seekRR.offsetWidth}|${boxes.map((b) => `${b.left},${b.top},${b.bottom}`).join(';')}`;
-      if (!force && key === seekKey) return;
+      if (!force && key === seekKey && col.drawer === shortDrawer) return;
       seekKey = key;
       // centred in the video column, never under a drawer
       seekBar.style.left = `${Math.round((col.left + col.right) / 2)}px`;
@@ -8008,12 +8190,12 @@ ${ink}${clear}`;
         svg(P.eye), el('span', { class: 'mt' }, 'Click shows X’s controls'), el('span', { class: 'switch', 'aria-hidden': 'true' }));
       overlayRow.onclick = toggleXOverlay;
       startRow = el('button', { type: 'button', class: 'menurow', role: 'menuitemcheckbox' },
-        svg(P.reel), el('span', { class: 'mt' }, 'Button on feed videos'), el('span', { class: 'switch', 'aria-hidden': 'true' }));
+        svg(P.reel), el('span', { class: 'mt' }, 'Click menu'), el('span', { class: 'switch', 'aria-hidden': 'true' }));
       startRow.onclick = () => {
         settings.startOnVideos = !settings.startOnVideos;
         saveSettings();
         syncPanel();
-        toast(settings.startOnVideos ? 'Button on feed videos: on' : 'Button on feed videos: off · V still opens', '', 'eye');
+        toast(settings.startOnVideos ? 'Click menu: on' : 'Click menu: off · V still opens', '', 'eye');
       };
       resolutionRow = el('button', { type: 'button', class: 'menurow', role: 'menuitemcheckbox', hidden: '' },
         svg(P.bars), el('span', { class: 'mt' }, 'Resolution popup'), el('span', { class: 'switch', 'aria-hidden': 'true' }));
@@ -8083,7 +8265,7 @@ ${ink}${clear}`;
       mainView = el('div', {},
         menuRow(P.speed, 'Playback speed', speedValue, () => showView('speed')),
         menuRow(P.bars, 'Video quality', qualityValue, () => showView('quality')),
-        skipRow, barRow, overlayRow, startRow, capRow, brightRow, tipsRow, guideRow, menuRow(P.eye, 'Look', lookValue, () => showView('look')), themeRow, glassOpacityRow, sizeRow, followRow, keysRow);
+        skipRow, barRow, overlayRow, startRow, menuRow(P.palette, 'Taste gradient', (gradientValue = el('span', { class: 'mv' })), () => showView('gradient')), capRow, brightRow, tipsRow, guideRow, menuRow(P.eye, 'Look', lookValue, () => showView('look')), themeRow, glassOpacityRow, sizeRow, followRow, keysRow);
       subTitle = el('span');
       const back = el('button', { type: 'button', class: 'back', 'aria-label': 'Back' }, svg(P.back), subTitle);
       back.onclick = () => showView('main');
@@ -8341,7 +8523,7 @@ ${ink}${clear}`;
       capOff.onclick = () => toggleCaption(false);
       // the post itself, in a new tab (a link: middle click and copy work too)
       capOpen = el('a', { class: 'ib small', id: 'capopen', target: '_blank', rel: 'noopener', 'aria-label': 'Open the post in a new tab', 'data-tip': 'Open post' }, svg(P.open));
-      capOpen.addEventListener('click', () => debugLog('press', 'open post'));
+      capOpen.addEventListener('click', () => pressLog('open_post', 'click'));
       const capHead = el('div', { class: 'caphead' }, capPin, capOff, capOpen, capAv, capUser);
       capText = el('p', { class: 'captext' });
       capText.addEventListener('scroll', () => capText.classList.toggle('long', capText.scrollTop + capText.clientHeight < capText.scrollHeight - 2));
@@ -8539,7 +8721,40 @@ ${ink}${clear}`;
         qNudge.setAttribute('aria-pressed', String(tailored.isNudged(id)));
         qSuper.setAttribute('aria-pressed', String(tailored.isMarked(id)));
       };
-      wrap.append(startBtn, seekBar, seekR, seekRR, capGroup, rail, pill, volPop, panel, tastePop, tasteSettings, help, guide, quick, toastEl, clipSource);
+      // Retry video: shown after 4 s on a post whose video never got a frame. The first
+      // press restarts the player where it is; another press reopens the same post in
+      // the viewer (same feed, same clip), never another one.
+      retryButton = el('button', { type: 'button', class: 'tbtn video-retry', hidden: '' }, svg(P.repeat), 'Retry video');
+      retryButton.onclick = () => {
+        const id = currentTweetId();
+        if (!live() || !id || retryPost !== id) return;
+        pressLog('retry_video', 'click');
+        const attempt = ++retryTries;
+        const op = diag.op('recovery.retry', { source: 'click', attempt }, { key: 'recovery' });
+        retrySince = performance.now();
+        retryButton.hidden = true;
+        const v = currentVideo();
+        const at = performance.now();
+        op.confirm(() => {
+          if (!live() || currentTweetId() !== id) { op.end('canceled', { reason: 'left' }); return false; }
+          return !!currentVideo() && mediaWatch.movedSince(at);
+        }, 6000);
+        try {
+          if (attempt > 1) {
+            const user = postAuthor(id).user ?? location.pathname.split('/')[1];
+            navigate(viewerUrl(user, id, urlMode()), true);
+          } else if (v) {
+            if (v.error && !v.currentSrc.startsWith('blob:')) v.load();
+            else if (v.readyState < 2 && v.currentTime > 0) v.currentTime = v.currentTime; // ask the player to fetch again
+            v.play().catch((err) => op.end('failed', { reason: 'error', err }));
+          } else {
+            const feed = feedEl();
+            if (feed) xPager(feed)?.adjustFocusBy(0);
+            refreshDimensions();
+          }
+        } catch (err) { op.end('failed', { reason: 'error', err }); }
+      };
+      wrap.append(retryButton, startBtn, seekBar, seekR, seekRR, capGroup, rail, pill, volPop, panel, tastePop, tasteSettings, help, guide, quick, toastEl, clipSource);
       syncTheme();
       syncVolume();
       syncPanel();
@@ -8731,22 +8946,23 @@ ${ink}${clear}`;
     // Shown once per video (again if its text arrives late), then rests.
     function syncCaption() {
       if (!capGroup) return;
-      const id = currentTweetId();
+      // X's rebuilt viewer writes no ?currentTweet=: the post comes from the slide on screen
+      const seen = currentTweetId() ? null : live() ? currentPost() : null;
+      const id = currentTweetId() || seen?.id;
       const show = settings.capOn && (settings.capPinned || !commentsOpen);
       const runs = show && id ? postRuns(id) : [];
       const text = runs.map((r) => r.text).join('');
-      const key = `${id}|${show}|${!!text}`;
+      const key = `${id}|${show}|${text}`;
       if (key === capFor) return;
       capFor = key;
-      capBox.hidden = !text;
-      capGroup.hidden = !text;
-      if (!text) return;
+      capBox.hidden = capGroup.hidden = !show || !id;
+      if (capGroup.hidden) return;
       {
-        const { user, avatar } = postAuthor(id);
+        const { user = seen?.user, avatar } = postAuthor(id);
         capUser.textContent = user ? `@${user}` : '';
         if (user && /^\w{1,15}$/.test(user)) capUser.href = `/${user}`; else capUser.removeAttribute('href');
-        capOpen.hidden = !(user && /^\w{1,15}$/.test(user) && /^\d+$/.test(id));
-        if (!capOpen.hidden) capOpen.href = `/${user}/status/${id}`;
+        capOpen.hidden = !/^\d+$/.test(id);
+        if (!capOpen.hidden) capOpen.href = user && /^\w{1,15}$/.test(user) ? `/${user}/status/${id}` : `/i/status/${id}`;
         const avOk = /^https:\/\/pbs\.twimg\.com\//.test(avatar); // X's own image server only
         capAv.hidden = !avOk;
         if (avOk && capAv.src !== avatar) capAv.src = avatar;
@@ -8914,6 +9130,16 @@ ${ink}${clear}`;
     }
     return {
       build,
+      syncRetry() {
+        const id = live() && !document.hidden ? currentTweetId() : null;
+        const v = id && currentVideo();
+        if (!id || retryPost !== id || (v && !v.error && v.readyState >= 2)) retrySince = performance.now();
+        if (retryPost !== id) retryTries = 0;
+        retryPost = id;
+        const hide = !id || performance.now() - retrySince < 4000;
+        if (!hide && retryButton.hidden) { const c = videoColumn(); retryButton.style.setProperty('--retry-x', `${Math.round((c.left + c.right) / 2)}px`); }
+        retryButton.hidden = hide;
+      },
       syncResolution,
       introGuide,
       showToast,
@@ -9224,7 +9450,7 @@ ${ink}${clear}`;
         el('p', { id: 'ob-intro' }, 'Start with a feed. You can change it anytime using the feed switch.'),
         choice('related', P.related, ['Algorithmic'], 'X’s own recommendations for the video you opened.'),
         choice('tailored', P.chili, ['Tailored', el('span', { class: 'ob-beta' }, svg(P.stars), 'Beta')], 'Your own algorithm, tuned by what you like.',
-          el('span', { class: 'ob-note', id: 'ob-private' }, 'Ranked in your browser. Finds more by searching X with your account.')),
+          el('span', { class: 'ob-note', id: 'ob-private' }, 'Discover more of what you enjoy and steer the mix as you swipe.')),
         choice('creator', P.creator, ['Creator'], 'Videos from the current creator until the feed ends, then back to Algorithmic.', creatorNa),
         plainBtn,
         err, exitBtn);
@@ -9570,7 +9796,7 @@ ${ink}${clear}`;
     }
     return {
       // Called from the main loop (every 250 ms) with what it already looked up.
-      sync({ inViewer, watching = true, video, feed, pos, mode, off, extra }) {
+      sync({ inViewer, watching = true, video, feed, pos, mode, off, extra, changed = false }) {
         const t = now();
         const dt = w.tickAt ? Math.min(t - w.tickAt, 1000) : 0;
         w.tickAt = t;
@@ -9590,6 +9816,10 @@ ${ink}${clear}`;
           diag.ev('viewer.enter', { mode, off });
         }
         if (!watching) { leaveClip(true); w.enteredAt = w.noMediaAt = t; return; } // controls off: X's viewer, not watched
+        if (changed || !feed || !video) {
+          if (w.video) { leaveClip(); diag.clipRef(null); }
+          if (changed) { w.noMediaAt = t; w.noMediaSaid = false; }
+        }
         if (!feed) {
           if (!w.feedSaid && t - w.enteredAt >= MISSING_MS) { w.feedSaid = true; diag.ev('viewer.feed_missing', { ms: t - w.enteredAt }); }
           return;
@@ -9603,7 +9833,7 @@ ${ink}${clear}`;
         w.noMediaSaid = false;
         if (video !== w.video) {
           leaveClip();
-          diag.clipRef(video);
+          diag.clipRef(video, changed);
           Object.assign(w, { clipAt: t, stages: {}, progressed: false, lastT: video.currentTime, movedAt: t, idle: 0, startSaid: false, stallSaid: false });
           diag.ev('viewer.clip', { pos, ms: t - w.enteredAt });
           attach(video, extra);
@@ -9638,13 +9868,31 @@ ${ink}${clear}`;
   const mediaWatch = createMediaWatch(diag, { now: () => performance.now(), hidden: () => document.hidden });
   const centeredTwins = (v) => feedVideos().filter((x) => x !== v && x.isConnected && (() => { const r = x.getBoundingClientRect(); return r.top <= innerHeight / 2 && r.bottom >= innerHeight / 2; })()).length;
   // One look at the viewer for the recorder (also right before an operation's outcome).
+  let observedPost = null;
+  let bindingVideo = null;
+  let bindingSource = '';
+  let bindingResult = '';
   function mediaSync() {
     const inV = inViewer();
     if (inV && settings.off) return mediaWatch.sync({ inViewer: true, watching: false, mode: feedNow(), off: true });
     const feed = inV ? feedEl() : null;
     const video = feed ? currentVideo() : null;
-    mediaWatch.sync({ inViewer: inV, feed, video, pos: feed ? Math.round(feed.scrollTop / (feed.clientHeight || innerHeight)) : undefined, mode: feedNow(), off: !!settings.off,
+    const post = inV ? currentTweetId() : null;
+    const changed = post !== observedPost;
+    observedPost = post;
+    const source = video?.currentSrc ?? '';
+    const checkBinding = changed || video !== bindingVideo?.deref() || source !== bindingSource;
+    if (checkBinding) bindingVideo = video ? new WeakRef(video) : null;
+    bindingSource = source;
+    mediaWatch.sync({ inViewer: inV, changed, feed, video, pos: feed ? Math.round(feed.scrollTop / (feed.clientHeight || innerHeight)) : undefined, mode: feedNow(), off: !!settings.off,
       extra: () => ({ twins: centeredTwins(video) }) });
+    if (inV && checkBinding) {
+      const actual = X.mediaIdInUrl.exec(source)?.[1];
+      const expected = actual && repeats.keysOf(post).filter((key) => key.startsWith('m:'));
+      const alignment = !actual || !expected.length ? 'unknown' : expected.some((key) => key.match(/\d+$/)?.[0] === actual) ? 'match' : 'different';
+      if (changed || alignment !== bindingResult) diag.ev('viewer.media_binding', { alignment });
+      bindingResult = alignment;
+    }
   }
   const diagSource = (src) => (DIAG_SRC.includes(src) ? src : src === 'hidden creator' ? 'hidden-creator' : 'other');
   document.addEventListener('visibilitychange', () => diag.ev('lifecycle.visibility', { visible: !document.hidden }));
@@ -9730,6 +9978,7 @@ ${ink}${clear}`;
     const now = inViewer();
     mediaSync();
     ui.setMode(now);
+    ui.syncRetry();
     viewerCheck.tick(now && !settings.off);
     syncLoop(); // our end action while the controls are on; X's loop back otherwise
     tailored.watch(); // finalize after SPA exit and power-off too
@@ -9743,6 +9992,7 @@ ${ink}${clear}`;
         tailored.skipHidden();
         ui.refreshTaste(); // an open Taste box follows the clip on screen
       }
+      repeats.observe();
       if (ticks % 4 === 0) videoWatch(currentVideo());
       if (settings.autoAdvance) checkCreatorEnd(); // Loop or stop: a creator feed's last clip stays
       ui.syncQuality();
