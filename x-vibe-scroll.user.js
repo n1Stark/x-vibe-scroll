@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.3
+// @version      1.1.5
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -146,7 +146,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.3'; // keep in step with @version
+  const VERSION = '1.1.5'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -4065,7 +4065,7 @@ ${X.drawer} svg { filter: ${B['halo-thin']}; }`
       : light !== xLight ? `${X.drawer} * { color: ${T['drawer-ink']} !important; border-color: ${T['drawer-line']} !important; }` : '';
     const legibility = minimal ? '' : `text-shadow: ${B['dark-ink-shadow']};`;
     const clear = minimal || light !== xLight ? `\n${X.drawer} div:not([role="button"]) { background-color: transparent !important; }` : '';
-    const css = `${X.drawer} { position: fixed !important; top: 12px; right: 12px; bottom: 12px; width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; ${panel} ${legibility} }
+    const css = `${X.drawer} { position: fixed !important; top: 12px; right: 12px; bottom: var(--xvs-drawer-bottom, 12px); width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; ${panel} ${legibility} }
 ${X.drawer} > * { flex: 1 1 auto; width: 100% !important; min-height: 0; background: transparent !important; border: 0 !important; }
 ${X.drawer} :is([data-testid="cellInnerDiv"], article) { background: transparent !important; }
 ${ink}${clear}`;
@@ -4736,6 +4736,7 @@ ${ink}${clear}`;
     hide: '<path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.5 4.5l15 15"/>',
     cc: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10.5 10.3a2.2 2.2 0 100 3.4M17 10.3a2.2 2.2 0 100 3.4"/>',
     keys: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M8 14h8"/>',
+    open: '<path d="M13.5 5.5h5v5M18.5 5.5l-7.5 7.5"/><path d="M17 13.5v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 17.5v-9A1.5 1.5 0 0 1 6.5 7h4"/>',
     pin: '<path d="M9.5 4.5h5l-.8 5.2 2.8 2.8h-9l2.8-2.8z" stroke-linejoin="round"/><path d="M12 12.5v6.5"/>',
     text: '<path d="M5 7h14M5 12h14M5 17h9"/>',
     wheel: '<rect x="7" y="3.5" width="10" height="17" rx="5"/><path class="wh" d="M12 7.5v2.5"/>',
@@ -5805,6 +5806,7 @@ ${ink}${clear}`;
   const ui = (() => {
     let wheelSeek = () => {};
     let spdBtn = null;
+    let capOpen;
     let helpStep, host, root, wrap, guide, startBtn, rail, pill, tuckBtn, pillTime, pillCur, pillDur, powerBtn, help, toastEl, clipSource, panel, volPop, capGroup, capBox, capText, capPin, capUser, capAv;
     let tasteBtn, tastePop, tasteSettings, obAgain;
     let tuneGroup, endsGroup, loopBtn, autoBtn, seekR, seekRR, seekVolBtn, seekPlayBtn, seekBackBtn, seekFwdBtn, stepBtn, debugBox, debugText;
@@ -6886,18 +6888,35 @@ ${ink}${clear}`;
       let left = Math.max(0, f.left);
       let right = Math.min(innerWidth, f.right);
       const mid = (f.left + f.right) / 2;
+      let drawer = null;
       const cut = (box) => {
         const r = box?.getBoundingClientRect();
-        if (r && r.width && r.height > innerHeight / 2 && r.left > mid && r.left < right) right = r.left;
+        if (r && r.width && r.height > innerHeight / 2 && r.left > mid && r.left <= right + 1) { right = Math.min(right, r.left); drawer = box; }
       };
       cut(drawerEl());
-      for (let n = feed, i = 0; n?.parentElement && n !== document.body && i < 8; n = n.parentElement, i++) {
+      const viewer = feed.closest('[data-immersive-viewer]'); // rebuilt client: only inside its viewer
+      for (let n = feed, i = 0; viewer && n !== viewer && n?.parentElement && i < 8; n = n.parentElement, i++) {
         for (const sib of n.parentElement.children) if (sib !== n && sib !== host) cut(sib);
       }
-      return right - left > 200 ? { left, right } : { left: 0, right: innerWidth };
+      return right - left > 200 ? { left, right, drawer } : { left: 0, right: innerWidth, drawer };
+    }
+    // The comments drawer ends a little above the progress bar and its groups:
+    // ours (classic) through a page variable, X's own (rebuilt) by a max height.
+    let shortDrawer = null;
+    function fitDrawer(drawer, seekTop) {
+      const gap = seekTop == null ? null : Math.max(12, Math.round(innerHeight - seekTop + 8));
+      if (gap == null) document.documentElement.style.removeProperty('--xvs-drawer-bottom');
+      else document.documentElement.style.setProperty('--xvs-drawer-bottom', `${gap}px`);
+      const xs = drawer && drawer !== drawerEl() ? drawer : null;
+      if (shortDrawer && shortDrawer !== xs) { shortDrawer.style.removeProperty('max-height'); shortDrawer.style.removeProperty('overflow-y'); shortDrawer = null; }
+      if (!xs) return;
+      if (gap == null) { xs.style.removeProperty('max-height'); xs.style.removeProperty('overflow-y'); shortDrawer = null; return; }
+      xs.style.setProperty('max-height', `calc(100% - ${gap}px)`);
+      xs.style.setProperty('overflow-y', 'auto');
+      shortDrawer = xs;
     }
     function placeSeek(force) {
-      if (!seekR || seekR.hidden) return;
+      if (!seekR || seekR.hidden || seekBar.hidden) { if (seekKey) { seekKey = ''; fitDrawer(null, null); } return; }
       const boxes = [rail, pill].filter((x) => x && !x.hidden).map((x) => x.getBoundingClientRect());
       const col = videoColumn();
       const key = `${col.left},${col.right}|${innerWidth}|${innerHeight}|${seekA.textContent.length}|${seekB.textContent.length}|${settings.size}|${seekR.offsetWidth}|${seekRR.offsetWidth}|${boxes.map((b) => `${b.left},${b.top},${b.bottom}`).join(';')}`;
@@ -6921,6 +6940,7 @@ ${ink}${clear}`;
         g.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, Math.round(x)))}px`;
         g.style.top = `${Math.round(top)}px`;
       }
+      fitDrawer(col.drawer, Math.min(seekBar.getBoundingClientRect().top, Math.round(top)));
     }
     function syncProgress() {
       if (!seekBar) return;
@@ -7721,7 +7741,10 @@ ${ink}${clear}`;
       };
       const capOff = iconButton('capoff', 'Turn the caption box off', 'Turn off   D', P.hide, { class: 'ib small' });
       capOff.onclick = () => toggleCaption(false);
-      const capHead = el('div', { class: 'caphead' }, capPin, capOff, capAv, capUser);
+      // the post itself, in a new tab (a link: middle click and copy work too)
+      capOpen = el('a', { class: 'ib small', id: 'capopen', target: '_blank', rel: 'noopener', 'aria-label': 'Open the post in a new tab', 'data-tip': 'Open post' }, svg(P.open));
+      capOpen.addEventListener('click', () => debugLog('press', 'open post'));
+      const capHead = el('div', { class: 'caphead' }, capPin, capOff, capOpen, capAv, capUser);
       capText = el('p', { class: 'captext' });
       capText.addEventListener('scroll', () => capText.classList.toggle('long', capText.scrollTop + capText.clientHeight < capText.scrollHeight - 2));
       const capGrip = el('div', { class: 'capgrip', 'aria-hidden': 'true' }, svg('<path d="M19 11l-8 8M19 16l-3 3"/>'));
@@ -8122,6 +8145,8 @@ ${ink}${clear}`;
         const { user, avatar } = postAuthor(id);
         capUser.textContent = user ? `@${user}` : '';
         if (user && /^\w{1,15}$/.test(user)) capUser.href = `/${user}`; else capUser.removeAttribute('href');
+        capOpen.hidden = !(user && /^\w{1,15}$/.test(user) && /^\d+$/.test(id));
+        if (!capOpen.hidden) capOpen.href = `/${user}/status/${id}`;
         const avOk = /^https:\/\/pbs\.twimg\.com\//.test(avatar); // X's own image server only
         capAv.hidden = !avOk;
         if (avOk && capAv.src !== avatar) capAv.src = avatar;
