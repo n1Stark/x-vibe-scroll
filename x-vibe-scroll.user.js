@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.5
+// @version      1.1.7
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -146,7 +146,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.5'; // keep in step with @version
+  const VERSION = '1.1.7'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -176,10 +176,14 @@
   const LOOKS = [['glass', 'Glass', 'See-through panels'], ['minimal', 'Minimal', 'No panels, white on video']];
   const TEXT_SCALES = [0.6, 0.75, 0.85, 1, 1.15, 1.3];
   const HELP_SCALE = 0.6; // Help's own scale, relative to the controls
+  // The UI follows the window by default (1 at about a 1600 × 960 window); Size
+  // is your own factor on top, and "Scale with window" off keeps it fixed.
+  const windowScale = () => clamp(Math.min(innerHeight / 960, innerWidth / 1600), 0.6, 1.3);
+  const uiScale = () => settings.size * (settings.sizeFollow === false ? 1 : windowScale());
   const SIZE_BASE = 1.78; // 100% = the 1.0.9 build at 178% (1.0.13's 155% + 15%)
   const TEXT_BASE = 1.35; // text grows less than the controls, so menus and help stay compact
   const FEEDS = ['related', 'creator', 'tailored'];
-  const settings = { quality: 'best', resolutionNotice: true, xOverlay: false, speed: 1, volume: 0.2, feed: 'related', skipRepeats: true, seekbar: true, collapsed: false, tucked: false, pos: null, capOn: true, capPinned: false, capBright: true, capSpot: null, capW: null, capH: null, off: false, theme: 'dark', size: 1, tips: true, look: 'glass', guide: true, suggest: true, learnReplies: false, tastePalette: 'ghost', shortcuts: true, glassOpacity: 40, download: false, seekStep: 5, seekV: 2, loop: false, autoAdvance: true, startOnVideos: true };
+  const settings = { quality: 'best', resolutionNotice: true, xOverlay: false, speed: 1, volume: 0.2, feed: 'related', skipRepeats: true, seekbar: true, collapsed: false, tucked: false, pos: null, capOn: true, capPinned: false, capBright: true, capSpot: null, capW: null, capH: null, off: false, theme: 'dark', size: 1, sizeFollow: true, tips: true, look: 'glass', guide: true, suggest: true, learnReplies: false, tastePalette: 'ghost', shortcuts: true, glassOpacity: 40, download: false, seekStep: 5, seekV: 2, loop: false, autoAdvance: true, startOnVideos: true };
   const SEEK_STEPS = [2, 5, 15, 60, 600]; // seek step: wheel on the time and progress bar, the ⟲ / ⟳ buttons; the step button or a click on the rail time cycles it
   const stepLabel = (s) => (s >= 60 ? `${s / 60} min` : `${s} s`);
   try {
@@ -192,7 +196,7 @@
     if (FEEDS.includes(saved.feed)) settings.feed = saved.feed;
     // 1.0.120: the step became the ⟲ / ⟳ buttons' step too (5 s); a never-changed 2 s moves to 5 s once
     if (SEEK_STEPS.includes(saved.seekStep) && !(saved.seekV !== 2 && saved.seekStep === 2)) settings.seekStep = saved.seekStep;
-    for (const k of ['resolutionNotice', 'xOverlay', 'skipRepeats', 'seekbar', 'collapsed', 'tucked', 'capOn', 'capPinned', 'capBright', 'off', 'tips', 'guide', 'suggest', 'learnReplies', 'shortcuts', 'download', 'loop', 'autoAdvance', 'startOnVideos']) if (typeof saved[k] === 'boolean') settings[k] = saved[k];
+    for (const k of ['resolutionNotice', 'xOverlay', 'skipRepeats', 'seekbar', 'collapsed', 'tucked', 'capOn', 'capPinned', 'capBright', 'off', 'tips', 'guide', 'suggest', 'learnReplies', 'shortcuts', 'download', 'loop', 'autoAdvance', 'startOnVideos', 'sizeFollow']) if (typeof saved[k] === 'boolean') settings[k] = saved[k];
     if (settings.loop) settings.autoAdvance = false; // one end action at a time
     else settings.autoAdvance = true; // Stop at end is gone: neither on means Auto-scroll
     const p = saved.pos;
@@ -5806,7 +5810,7 @@ ${ink}${clear}`;
   const ui = (() => {
     let wheelSeek = () => {};
     let spdBtn = null;
-    let capOpen;
+    let capOpen, syncFollow = () => {};
     let helpStep, host, root, wrap, guide, startBtn, rail, pill, tuckBtn, pillTime, pillCur, pillDur, powerBtn, help, toastEl, clipSource, panel, volPop, capGroup, capBox, capText, capPin, capUser, capAv;
     let tasteBtn, tastePop, tasteSettings, obAgain;
     let tuneGroup, endsGroup, loopBtn, autoBtn, seekR, seekRR, seekVolBtn, seekPlayBtn, seekBackBtn, seekFwdBtn, stepBtn, debugBox, debugText;
@@ -5856,7 +5860,7 @@ ${ink}${clear}`;
     // Short windows (a laptop at 600-odd px): shrink the controls until the
     // rail and its hide button fit, down to half size.
     function fitRail() {
-      const base = settings.size * SIZE_BASE;
+      const base = uiScale() * SIZE_BASE;
       let f = 1;
       wrap.style.setProperty('--cs', String(base));
       for (let i = 0; i < 3; i++) { // text scales separately, so settle in a few steps
@@ -6795,12 +6799,12 @@ ${ink}${clear}`;
     }
     function syncLook() {
       if (!wrap) return;
-      wrap.style.setProperty('--ts', String(settings.size * TEXT_BASE));
-      wrap.style.setProperty('--cs', String(settings.size * SIZE_BASE)); // controls scale too (place() fits short windows)
+      wrap.style.setProperty('--ts', String(uiScale() * TEXT_BASE));
+      wrap.style.setProperty('--cs', String(uiScale() * SIZE_BASE)); // controls scale too (place() fits short windows)
       // Help is laid out at 60 % of the controls' scale (the user's reference: the whole
       // guide on screen at 100 % browser zoom, as tight as it looked at 60 %)
-      help?.style.setProperty('--cs', String(settings.size * SIZE_BASE * HELP_SCALE));
-      help?.style.setProperty('--ts', String(settings.size * TEXT_BASE * HELP_SCALE));
+      help?.style.setProperty('--cs', String(uiScale() * SIZE_BASE * HELP_SCALE));
+      help?.style.setProperty('--ts', String(uiScale() * TEXT_BASE * HELP_SCALE));
       if (rail) place();
       wrap.classList.toggle('notips', !settings.tips);
       wrap.dataset.look = settings.look;
@@ -6841,6 +6845,7 @@ ${ink}${clear}`;
       sizeMinus.disabled = i <= 0;
       sizePlus.disabled = i >= TEXT_SCALES.length - 1;
       sizeLabel.textContent = `${Math.round(settings.size * 100)}%`;
+      syncFollow();
       if (view === 'look') {
         fillList(LOOKS.map(([k, label, hint]) => choiceRow(label, settings.look === k, () => { settings.look = k; saveSettings(); syncLook(); syncPanel(); }, hint)));
         setNote('');
@@ -6898,6 +6903,20 @@ ${ink}${clear}`;
       for (let n = feed, i = 0; viewer && n !== viewer && n?.parentElement && i < 8; n = n.parentElement, i++) {
         for (const sib of n.parentElement.children) if (sib !== n && sib !== host) cut(sib);
       }
+      // X's rebuilt drawer can sit outside the viewer box: take the outermost
+      // box under the window's right edge that is tall, right of the feed's
+      // centre, narrower than the window, and not around the feed.
+      if (!drawer && viewer && document.elementsFromPoint) {
+        for (const hit of document.elementsFromPoint(innerWidth - 24, innerHeight / 2)) {
+          if (hit === host || host?.contains(hit) || hit.contains(feed)) continue;
+          let best = null;
+          for (let n = hit; n && n !== document.body && !n.contains(feed); n = n.parentElement) {
+            const r = n.getBoundingClientRect();
+            if (r.left > mid && r.height > innerHeight / 2 && r.width < innerWidth * 0.6) best = n;
+          }
+          if (best) { cut(best); break; }
+        }
+      }
       return right - left > 200 ? { left, right, drawer } : { left: 0, right: innerWidth, drawer };
     }
     // The comments drawer ends a little above the progress bar and its groups:
@@ -6919,7 +6938,7 @@ ${ink}${clear}`;
       if (!seekR || seekR.hidden || seekBar.hidden) { if (seekKey) { seekKey = ''; fitDrawer(null, null); } return; }
       const boxes = [rail, pill].filter((x) => x && !x.hidden).map((x) => x.getBoundingClientRect());
       const col = videoColumn();
-      const key = `${col.left},${col.right}|${innerWidth}|${innerHeight}|${seekA.textContent.length}|${seekB.textContent.length}|${settings.size}|${seekR.offsetWidth}|${seekRR.offsetWidth}|${boxes.map((b) => `${b.left},${b.top},${b.bottom}`).join(';')}`;
+      const key = `${col.left},${col.right}|${innerWidth}|${innerHeight}|${seekA.textContent.length}|${seekB.textContent.length}|${uiScale()}|${seekR.offsetWidth}|${seekRR.offsetWidth}|${boxes.map((b) => `${b.left},${b.top},${b.bottom}`).join(';')}`;
       if (!force && key === seekKey) return;
       seekKey = key;
       // centred in the video column, never under a drawer
@@ -6987,8 +7006,8 @@ ${ink}${clear}`;
       // button), never smaller than its own size, as long as it fits beside them:
       // laid out again at the new scale (crisp), not stretched.
       const fit = (f) => {
-        help.style.setProperty('--cs', String(settings.size * SIZE_BASE * HELP_SCALE * f));
-        help.style.setProperty('--ts', String(settings.size * TEXT_BASE * HELP_SCALE * f));
+        help.style.setProperty('--cs', String(uiScale() * SIZE_BASE * HELP_SCALE * f));
+        help.style.setProperty('--ts', String(uiScale() * TEXT_BASE * HELP_SCALE * f));
         return [help.offsetWidth, help.offsetHeight];
       };
       let f = 1;
@@ -7146,7 +7165,7 @@ ${ink}${clear}`;
       guideKey = key;
       const start = introUntil - shown.length * STEP; // keeps the tour's clock if the rail moves
       // all at once (help): labels keep one label height apart, so close controls never overlap
-      const gap = tour ? 0 : 30 * settings.size * SIZE_BASE;
+      const gap = tour ? 0 : 30 * uiScale() * SIZE_BASE;
       let lastY = -Infinity;
       const ys = rects.map((b) => (lastY = Math.max(b.top + b.height / 2, lastY + gap)));
       guide.replaceChildren(...shown.flatMap(([, name, up, dn], i) => {
@@ -7518,12 +7537,16 @@ ${ink}${clear}`;
       sizePlus.onclick = sizeStep(1);
       const sizeRow = el('div', { class: 'menurow', role: 'group', 'aria-label': 'Text size' },
         svg(P.size), el('span', { class: 'mt' }, 'Size'), el('span', { class: 'tsz' }, sizeMinus, el('span', { class: 'aa', 'aria-hidden': 'true' }, 'aA'), sizeLabel, sizePlus));
+      const followRow = el('button', { type: 'button', class: 'menurow', role: 'menuitemcheckbox' },
+        svg(P.size), el('span', { class: 'mt' }, 'Scale with window'), el('span', { class: 'switch', 'aria-hidden': 'true' }));
+      followRow.onclick = () => { settings.sizeFollow = settings.sizeFollow === false; saveSettings(); syncLook(); syncPanel(); placeMenus(); };
+      syncFollow = () => followRow.setAttribute('aria-checked', String(settings.sizeFollow !== false));
       const keysRow = el('button', { type: 'button', class: 'menurow', role: 'menuitem' }, svg(P.keys), el('span', { class: 'mt' }, 'Help & shortcuts'), el('span', { class: 'mv' }, 'H'));
       keysRow.onclick = () => toggle('help');
       mainView = el('div', {},
         menuRow(P.speed, 'Playback speed', speedValue, () => showView('speed')),
         menuRow(P.bars, 'Video quality', qualityValue, () => showView('quality')),
-        skipRow, barRow, overlayRow, startRow, capRow, brightRow, tipsRow, guideRow, menuRow(P.eye, 'Look', lookValue, () => showView('look')), themeRow, glassOpacityRow, sizeRow, keysRow);
+        skipRow, barRow, overlayRow, startRow, capRow, brightRow, tipsRow, guideRow, menuRow(P.eye, 'Look', lookValue, () => showView('look')), themeRow, glassOpacityRow, sizeRow, followRow, keysRow);
       subTitle = el('span');
       const back = el('button', { type: 'button', class: 'back', 'aria-label': 'Back' }, svg(P.back), subTitle);
       back.onclick = () => showView('main');
@@ -7959,6 +7982,8 @@ ${ink}${clear}`;
         eatClick = true;
         setTimeout(() => (eatClick = false), 1500); // in case no click follows
       }, true);
+      let scaledAt = uiScale();
+      addEventListener('resize', () => { if (uiScale() !== scaledAt) { scaledAt = uiScale(); syncLook(); } }); // follows the window
       addEventListener('resize', place);
       addEventListener('resize', () => placeSeek());
 
@@ -8917,7 +8942,7 @@ ${ink}${clear}`;
     const os = /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /Linux/.test(ua) ? 'Linux' : 'other';
     const feed = inViewer() ? feedEl() : null;
     const v = inViewer() ? currentVideo() : null;
-    const keep = ['look', 'theme', 'size', 'feed', 'loop', 'autoAdvance', 'seekStep', 'seekbar', 'collapsed', 'tucked', 'off', 'shortcuts', 'tips', 'download', 'skipRepeats', 'speed', 'quality', 'capOn', 'xOverlay', 'learnReplies'];
+    const keep = ['look', 'theme', 'size', 'sizeFollow', 'feed', 'loop', 'autoAdvance', 'seekStep', 'seekbar', 'collapsed', 'tucked', 'off', 'shortcuts', 'tips', 'download', 'skipRepeats', 'speed', 'quality', 'capOn', 'xOverlay', 'learnReplies'];
     const t = tailored.ready ? tailored : null;
     const preset = t && (t.activeProfile === BRANCH || TASTE_PRESETS.some((p) => p.name === t.activeProfile));
     const lines = [
