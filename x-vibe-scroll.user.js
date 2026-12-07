@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.16
+// @version      1.1.17
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -621,7 +621,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.16'; // keep in step with @version
+  const VERSION = '1.1.17'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -8095,9 +8095,22 @@ ${ink}${clear}`;
         if (inViewer() || startBtn.hidden || !settings.startOnVideos) return;
         const t = e.target instanceof Element ? e.target : null;
         if (t === host) return keepStart();
-        const player = t?.closest(X.playerBox);
+        const player = hoveredPlayer(t, e.clientX, e.clientY);
         if (player) showStartOn(player);
         else if (startFor) hideStartSoon();
+      }, { passive: true, capture: true });
+      addEventListener('pointermove', (e) => {
+        if (inViewer() || startBtn.hidden || !settings.startOnVideos) return;
+        const t = e.target instanceof Element ? e.target : null;
+        if (!t) return;
+        if (t === host) return keepStart();
+        if (startFor?.isConnected) {
+          const r = startFor.getBoundingClientRect();
+          if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return keepStart();
+        }
+        const player = hoveredPlayer(t, e.clientX, e.clientY);
+        if (player) showStartOn(player);
+        else if (startFor && !startHide) hideStartSoon();
       }, { passive: true, capture: true });
       addEventListener('scroll', () => { if (startFor) placeStart(); }, { passive: true, capture: true });
 
@@ -8973,21 +8986,43 @@ ${ink}${clear}`;
     // Start button placement.
     let startFor = null;
     let startHide = 0;
+    // <start-prompt>
+    function hoveredPlayer(t, x, y, boxSel = X.playerBox) {
+      if (!(t instanceof Element)) return null;
+      const direct = t.closest(boxSel) ?? t.closest('article video');
+      if (direct) return direct;
+      const article = t.closest('article');
+      if (!article || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+      const videos = [...article.querySelectorAll('video')];
+      for (let i = videos.length - 1; i >= 0; i--) {
+        const v = videos[i];
+        const r = v.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+          return v.closest(boxSel) ?? v;
+        }
+      }
+      return null;
+    }
     // X puts its own buttons on some players (Following, the menu, a badge):
     // the start button takes the top right corner, else the top left, else
     // sits just under what holds the right one. It never covers X's buttons.
     const X_HIT = 'a[href], button, [role="button"], [role="link"], [role="menu"], input';
-    function xControlAt(x, y, w, h) {
+    function xControlAt(x, y, w, h, playerRect) {
       for (const [px, py] of [[x + 2, y + 2], [x + w - 2, y + 2], [x + 2, y + h - 2], [x + w - 2, y + h - 2], [x + w / 2, y + h / 2]]) {
         for (const n of document.elementsFromPoint(px, py)) {
           if (n === host) continue;
           if (n === startFor || n.contains(startFor)) break; // the player itself, or under it
           const c = n.closest(X_HIT);
-          if (c && !c.contains(startFor)) return c.getBoundingClientRect();
+          if (!c || c.contains(startFor)) continue;
+          const cr = c.getBoundingClientRect();
+          // Full-player click surfaces (e.g. click-to-open-viewer overlays) are not corner buttons.
+          if (playerRect && cr.width >= playerRect.width * 0.6 && cr.height >= playerRect.height * 0.6) continue;
+          return cr;
         }
       }
       return null;
     }
+    // </start-prompt>
     function placeStart() {
       if (!startFor?.isConnected) return hideStart();
       const r = startFor.getBoundingClientRect();
@@ -8996,8 +9031,8 @@ ${ink}${clear}`;
       const h = 34;
       let y = r.top + 10;
       let left = false;
-      const hit = xControlAt(r.right - 10 - w, y, w, h);
-      if (hit && !xControlAt(r.left + 10, y, w, h)) left = true;
+      const hit = xControlAt(r.right - 10 - w, y, w, h, r);
+      if (hit && !xControlAt(r.left + 10, y, w, h, r)) left = true;
       else if (hit) y = Math.max(y, hit.bottom + 6);
       startBtn.classList.toggle('left', left); // the label opens toward the player
       startBtn.style.left = left ? `${clamp(r.left + 10, 8, innerWidth - 48)}px` : 'auto';
@@ -9008,6 +9043,7 @@ ${ink}${clear}`;
     let startRecheck = 0;
     function showStartOn(player) {
       clearTimeout(startHide);
+      startHide = 0;
       const fresh = startFor !== player;
       startFor = player;
       startBtn.classList.add('on');
@@ -9015,9 +9051,10 @@ ${ink}${clear}`;
       // X fades its hover buttons in: look again once they are there
       if (fresh) { clearTimeout(startRecheck); startRecheck = setTimeout(() => { if (startFor === player) placeStart(); }, 350); }
     }
-    function keepStart() { clearTimeout(startHide); }
+    function keepStart() { clearTimeout(startHide); startHide = 0; }
     function hideStart() {
       clearTimeout(startHide);
+      startHide = 0;
       startFor = null;
       startBtn.classList.remove('on');
     }
