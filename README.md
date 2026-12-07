@@ -40,8 +40,8 @@ The same features, packaged as a browser extension.
 
 | Browser | Download | How to load |
 | --- | --- | --- |
-| 🦊 Firefox 142+ | [firefox.zip (1.1.17)](https://raw.githubusercontent.com/n1Stark/x-vibe-scroll/85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
-| 🌐 Chrome / Edge / Brave 111+ | [chromium.zip (1.1.17)](https://raw.githubusercontent.com/n1Stark/x-vibe-scroll/85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
+| 🦊 Firefox 142+ | [firefox.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
+| 🌐 Chrome / Edge / Brave 111+ | [chromium.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
 
 - Hover any video on x.com and click **Scroll mode**, or press **V**. Now scroll away
 
