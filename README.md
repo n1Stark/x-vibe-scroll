@@ -40,7 +40,7 @@ The same features, packaged as a browser extension.
 
 | Browser | Download | How to load |
 | --- | --- | --- |
-| 🦊 Firefox 142+ | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) · [View listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/) | Review the permissions and select **Add** |
+| 🦊 Firefox 142+ | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) | [Mozilla Add-on listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)  |
 | Firefox (temporary install) | [firefox.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
 | 🌐 Chrome / Edge / Brave 111+ | [chromium.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
 
