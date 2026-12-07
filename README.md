@@ -31,7 +31,7 @@ Runs in your browser as a Userscript or an Extension/Add-on.
 ### ⚡ Userscript (recommended)
 
 1. Install a userscript add-on such as [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
-2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@54dcb0c2daf41b54959581700a4855017528a789/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
+2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@7f7de02ce3ae4ce77c1e35695c012b36438c3473/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
 3. Sign-in to [X.com](https://www.X.com). Click on "Scroll Mode" on videos or press "v" on keyboard.
 
 ### 🧩 Extension
@@ -69,7 +69,7 @@ The same features, packaged as a browser extension.
 - **You're in charge.** The **Algorithm manager** shows *why* a clip is playing. Slide between *Your taste* and *Surprises*, boost or lock tags, mute words, hide creators, and filter by length and age.
 - **Fresh start any time.** **Start over** clears the session and keeps your tags and settings.
 - **Private by design.** Ranking runs in your browser. What it learns this session stays in the tab; tags, settings and profiles you save stay on your device. To find more clips it searches X with your account.
-- **Profile** Save, rename and remove **Taste profiles** in the **Algorithm manager**. Change profile to start influencing the feed. **Branch your taste**: a new direction reached through what links your interests (shown before you try it; **Try another direction** shuffles; one click back to your original taste; save it as its own profile). **Save** a profile with your current taste, **Revert** to its previous save.
+- **Profile** Save, rename and remove **Taste profiles** in the **Algorithm manager**. Change profile to start influencing the feed. **Branch your taste**: a new direction reached through what links your interests (shown before you try it; **Suggest other** draws another; one click back to your original taste; save it as its own profile). **Save** a profile with your current taste, **Revert** to its previous save.
 
 ### 🎛️ The control rail
 
