@@ -7,7 +7,7 @@
 Swipe through videos on x.com like you do on your phone app, with new controls and an added Tailored (Beta) feed that steers to your preferences on your browser or tab session, bringing control back to the user via the **Algorithm manager*.
 
 ![Version](https://img.shields.io/badge/version-1.1.17-8b5cf6)
-![Firefox](https://img.shields.io/badge/Firefox-142%2B-ff7139?logo=firefoxbrowser&logoColor=white)
+[![Firefox](https://img.shields.io/badge/Firefox-142%2B-ff7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)
 ![Chromium](https://img.shields.io/badge/Chrome%20%2F%20Edge%20%2F%20Brave-111%2B-4285f4?logo=googlechrome&logoColor=white)
 ![Local only](https://img.shields.io/badge/data-stays%20on%20your%20device-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -26,9 +26,9 @@ Runs in your browser as a Userscript or an Extension/Add-on.
 ## ⏯️ Install
 
 > [!TIP]
-> **Go with the userscript.** It updates itself and stays put after a browser restart.
+> Using Firefox? [Install X Vibe Scroll from Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/).
 
-### ⚡ Userscript (recommended)
+### ⚡ Userscript
 
 1. Install a userscript add-on such as [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
 2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
@@ -40,13 +40,14 @@ The same features, packaged as a browser extension.
 
 | Browser | Download | How to load |
 | --- | --- | --- |
-| 🦊 Firefox 142+ | [firefox.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
+| 🦊 Firefox 142+ | [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/) | Select **Add to Firefox** |
+| Firefox (temporary install) | [firefox.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
 | 🌐 Chrome / Edge / Brave 111+ | [chromium.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
 
 - Hover any video on x.com and click **Scroll mode**, or press **V**. Now scroll away
 
 > [!NOTE]
-> Loaded this way, the extension is removed when the browser restarts. The firefox one stays on for me, but cant promise anything until released officially, then it stays on all the time.
+> Firefox removes temporary add-ons loaded through `about:debugging` when it restarts.
 
 ## ✨ Features
 
