@@ -15,14 +15,6 @@ Swipe through videos on x.com like you do on your phone app, with new controls a
 </div>
 
 ---
-
-## 🤔 What is this?
-
-X has a feed hiding in its web app. It works, but X keeps it switched off on desktop. **X Vibe Scroll switches the feed on** and gives you everything you need to enjoy it: wheel-to-swipe, keyboard shortcuts, likes, comments and adds an additional feed algorithm tuned to you and adjusted by you in the "Algorithm manager".
-You can hide or turn off the Control view by shortcut or button, And turn back on normal X feed view.  
-
-Runs in your browser as a Userscript or an Extension/Add-on.
-
 ## ⏯️ Install
 
 > [!TIP]
@@ -36,11 +28,11 @@ Runs in your browser as a Userscript or an Extension/Add-on.
 
 ### 🧩 Extension
 
-The same features, packaged as a browser extension.
+The same features, as a browser extension.
 
 | Browser | Download | How to load |
 | --- | --- | --- |
-| 🦊 Firefox 142+ | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) | [Mozilla Add-on listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)  |
+| 🦊 Firefox 142+ (Direct Install) | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) | [Mozilla Add-on listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)  |
 | Firefox (temporary install) | [firefox.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
 | 🌐 Chrome / Edge / Brave 111+ | [chromium.zip (1.1.17)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@85026038b78d35f7e73260355eabf9b7a9bc08e8/x-vibe-scroll-1.1.17-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
 
@@ -49,11 +41,19 @@ The same features, packaged as a browser extension.
 > [!NOTE]
 > Firefox removes temporary add-ons loaded through `about:debugging` when it restarts.
 
+
+## 🤔 What is this?
+
+X has a feed hiding in its web app. It works, but X keeps it switched off on desktop. **X Vibe Scroll switches the feed on** and gives you everything you need to enjoy it: wheel-to-swipe, keyboard shortcuts, likes, comments and adds an additional feed algorithm tuned to you and adjusted by you in the "Algorithm manager".
+You can hide or turn off the Control view by shortcut or button, And turn back on normal X feed view.  
+
+Runs in your browser as a Userscript or an Extension/Add-on.
+
 ## ✨ Features
 
 <img src="controls.png" width="72" align="right" alt="The X Vibe Scroll control rail">
 
-### 🎞️ Three feeds, one key apart
+### 🎞️ Three feed types
 
 | Feed | What it plays |
 | --- | --- |
