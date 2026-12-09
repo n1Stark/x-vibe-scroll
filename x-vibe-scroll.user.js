@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Vibe Scroll (Browser)
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.23
+// @version      1.1.24
 // @description  Unlocks X's algorithmic video feed on desktop.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -621,7 +621,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.23'; // keep in step with @version
+  const VERSION = '1.1.24'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -4439,7 +4439,21 @@
     if (act === 'loop') {
       v.currentTime = 0;
       v.play().catch(() => {});
-    } else step(1, 'auto-scroll'); // a creator feed's last clip goes back to the main feed (step)
+    } else {
+      // X may advance on ended itself. Allow its pager to settle first.
+      const feed = feedEl();
+      if (!feed) return;
+      const top = feed.scrollTop;
+      const id = currentTweetId();
+      const source = v.currentSrc;
+      const epoch = inputEpoch;
+      setTimeout(() => {
+        if (epoch !== inputEpoch || !live() || onboard.blocking() || loopsNow() || clipEnd.done !== v) return;
+        if (feed !== feedEl() || Math.abs(feed.scrollTop - top) > 1 || currentVideo() !== v ||
+            currentTweetId() !== id || source !== v.currentSrc || clipEnd.seekAt >= now) return;
+        step(1, 'auto-scroll');
+      }, 750);
+    }
   }
   addEventListener('ended', (e) => { if (e.target instanceof HTMLVideoElement) clipEnded(e.target, 'ended'); }, true);
   // X's own restart shows between ticks: check on its seek and time updates
