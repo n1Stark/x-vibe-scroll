@@ -34,12 +34,12 @@ The same features, as a browser extension.
 | --- | --- | --- |
 | 🦊 Firefox 142+ (Direct Install) | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) | [Mozilla Add-on listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)  |
 | Firefox (temporary install) | [firefox.zip (1.1.24)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@81c759d720ae06203597bbd316553262c6727cd7/x-vibe-scroll-1.1.24-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
-| 🌐 Chrome / Edge / Brave 111+ | [chromium.zip (1.1.24)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@81c759d720ae06203597bbd316553262c6727cd7/x-vibe-scroll-1.1.24-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
+| 🌐 Chrome / Edge / Brave 111+ (temporary install) | [chromium.zip (1.1.24)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@81c759d720ae06203597bbd316553262c6727cd7/x-vibe-scroll-1.1.24-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
 
 - Hover any video on x.com and click **Scroll mode**, or press **V**. Now scroll away
 
 > [!NOTE]
-> Firefox removes temporary add-ons loaded through `about:debugging` when it restarts.
+> `about:debugging` and `chrome://extensions` methods remove extension after restart.
 
 
 ## 🤔 What is this?
