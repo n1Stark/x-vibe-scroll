@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         X Vibe Scroll (Browser)
+// @name         Vibe Scroll for X (Twitter) BETA + Download
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.24
-// @description  Unlocks X's algorithmic video feed on desktop.
+// @version      1.1.30
+// @description  Swipe through X (Twitter) algorithmic feed on Browser. Follow X’s recommendations or Tailor (BETA) your own feed with the "Algorithm manager". Use the controller, built to be clean and primed for utility or switch to X’s native controls at any time. Includes a video downloader. Works on Mobile.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
 // @icon         data:image/png;base64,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
@@ -621,7 +621,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.24'; // keep in step with @version
+  const VERSION = '1.1.30'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -1852,7 +1852,7 @@
     }
 
     // A new supported query. Returns a job to run now, or null.
-    function add(d, { query, owner, support = 1, byUser = false }, now, o = OPTS) {
+    function add(d, { query, owner, support = 1, strategy, byUser = false }, now, o = OPTS) {
       if (!query) return null;
       let entry = d.queue.find((e) => e.query === query);
       if (entry) {
@@ -1861,7 +1861,7 @@
         if (!byUser) return null; // already queued or running
       } else {
         if (!byUser && now - (d.done.get(query) ?? -Infinity) < o.sameQuery) return null;
-        entry = { query, owner, owners: new Set([owner]), support, cursor: null, started: false, runs: 0, empty: 0, at: now, ranAt: -Infinity, retired: false };
+        entry = { query, owner, strategy, owners: new Set([owner]), support, cursor: null, started: false, runs: 0, empty: 0, at: now, ranAt: -Infinity, retired: false };
         d.queue.unshift(entry);
         if (d.queue.length > o.size) {
           // evict the least supported idle query, oldest first
@@ -1965,7 +1965,63 @@
       return { set, changed: key(set) !== key(current) };
     }
 
-    return { OPTS, ROTATE, create, add, remove, removeQuery, next, current, done, rotate };
+    // One vote per clip. Keep provenance and recent signals out of saved profiles.
+    function planner() {
+      return { sources: new Map(), votes: new Map(), misses: new Map() };
+    }
+    function remember(map, key, value, limit) {
+      map.delete(key);
+      map.set(key, value);
+      if (map.size > limit) map.delete(map.keys().next().value);
+    }
+    function attribute(p, kind, ids) {
+      if (!kind) return;
+      p.misses.set(kind, ids.length ? 0 : 1);
+      for (const id of ids) remember(p.sources, id, kind, 500);
+    }
+    function vote(p, id, value, details = {}) {
+      if (!value) return p.votes.delete(id);
+      remember(p.votes, id, { ...details, value, kind: p.sources.get(id) }, 60);
+    }
+    function plan(p, d, now, tags, less, hidden, random = Math.random) {
+      const safe = w => typeof w === 'string' && /^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,47}$/u.test(w) && !/^(OR|AND|NOT)$/i.test(w);
+      const quote = w => /[ -]/.test(w) ? '"' + w + '"' : w;
+      const group = a => a.length === 1 ? a[0] : '(' + a.join(' OR ') + ')';
+      const words = [...new Set(tags.filter(w => safe(w) && !less.includes(w)))];
+      if (!words.length) return null;
+      const core = words.slice(0, 3).map(quote);
+      const base = group(core);
+      const exclude = less.filter(safe).slice(-3).map(w => '-' + quote(w));
+      const recent = [...p.votes.values()].slice(-16).reverse().filter(v => v.value > 0 && !hidden.has(v.creator));
+      const frequent = (key, pattern, min) => {
+        const counts = new Map();
+        for (const v of recent) if (v[key] && pattern.test(v[key])) counts.set(v[key], (counts.get(v[key]) || 0) + 1);
+        return [...counts].filter(([, n]) => n >= min).sort((a,b) => b[1] - a[1]).map(([k]) => k);
+      };
+      const handles = frequent('handle', /^\w{1,15}$/, 2).slice(0, 3);
+      const lang = frequent('lang', /^[a-z]{2}$/, 3)[0];
+      const focus = recent.flatMap(v => v.words || []).find(w => words.includes(w) && quote(w) !== core[0]);
+      const options = [];
+      function offer(kind, weight, ...parts) {
+        const query = [...parts, ...exclude, 'filter:videos'].join(' ');
+        if (d.queue.some(e => e.query === query && !e.retired && now - e.at < OPTS.window) ||
+            now - (d.done.get(query) ?? -Infinity) < OPTS.sameQuery) return;
+        const votes = [...p.votes.values()].filter(v => v.kind === kind);
+        const reward = votes.reduce((s,v) => s + v.value, 0) / (4 + votes.length);
+        options.push({ kind, query, weight: weight * Math.max(0.3, Math.min(2, 1 + reward)) * (p.misses.get(kind) ? 0.4 : 1) });
+      }
+      offer('core', 35, base);
+      if (focus || core.length > 1) offer('focus', 20, core[0], focus ? quote(focus) : core[1]);
+      offer('popular', 15, base, 'min_faves:100');
+      if (words.length > 3) offer('related', 10, group(words.slice(3).map(quote)));
+      if (handles.length) offer('creator', 10, group(handles.map(h => 'from:' + h)));
+      offer('fresh', 5, base, 'within_time:24h');
+      if (lang) offer('language', 5, base, 'lang:' + lang);
+      let draw = random() * options.reduce((sum, item) => sum + item.weight, 0);
+      return options.find(item => (draw -= item.weight) < 0) || null;
+    }
+
+    return { planner, plan, vote, attribute, OPTS, ROTATE, create, add, remove, removeQuery, next, current, done, rotate };
   })();
   // </reco>
 
@@ -2339,6 +2395,7 @@
       this.why = new Map(); // post id -> 'x' (X's pick) | 'ranked'
       this.groups = null;
       this.communities = new Set(); // related Communities already searched this session
+      this.planner = XVSDiscover.planner();
       this.auto = []; // auto search tags from the taste meter: [{ w, weight, since }]
       this.autoAt = 0;
       if (old) { diag.ev('storage.migrated', { key: 'tailored', from: Number.isFinite(saved.v) ? saved.v : 1, to: 2 }); this.save(); }
@@ -2582,6 +2639,7 @@
       for (const w of gone(c.typed, this.typed)) XVSProfile.feedback(this.profile, this.tagRec(w), 'more', this.corpus, { saved: true, seed: true, words: [w] });
       for (const w of gone(c.lessWords, this.lessWords)) XVSProfile.feedback(this.profile, this.tagRec(w), 'less-topic', this.corpus, { saved: true, seed: true });
       const hidden = [...this.profile.hidden];
+      if (gone(c.hidden, hidden).length || gone(c.lessWords, this.lessWords).length || gone(this.typed, c.typed).length) xSearch.drop('auto');
       for (const id of gone(hidden, c.hidden)) XVSProfile.unhide(this.profile, id);
       for (const id of gone(c.hidden, hidden)) XVSProfile.feedback(this.profile, { creator: id }, 'less-creator', this.corpus);
       this.typed = [...c.typed]; // copies: never share arrays with the merge base
@@ -2654,6 +2712,9 @@
       if (!this.ready || Date.now() - this.lastActivity < SESSION_IDLE) return;
       if (this.activeProfile === BRANCH && this.leaveBranch()) return;
       const hidden = this.profile.hidden;
+      this.planner = XVSDiscover.planner();
+      this.auto = [];
+      this.autoAt = 0;
       this.profile = XVSProfile.create();
       this.profile.hidden = hidden;
       for (const w of this.typed) XVSProfile.feedback(this.profile, this.tagRec(w), 'more', this.corpus, { saved: true, seed: true, words: [w] });
@@ -3017,8 +3078,15 @@
       const e = this.profile.posts.get(w.id);
       if (!j || !it || e?.explicit || this.skipped.has(w.id) || this.lastLess?.rec.id === w.id) return; // explicit wins
       if (j.kind === 'skip' && e) return; // a quick exit never cancels what you did on the post
+      this.learnSearch(it, j.kind === 'skip' ? -1 : j.scale);
       XVSProfile.feedback(this.profile, it.rec, j.kind, this.corpus, { scale: j.scale, words: this.tagWords(it.src) });
       this.save();
+    },
+    learnSearch(it, value) {
+      XVSDiscover.vote(this.planner, it.rec.id, value, {
+        creator: it.rec.creator, handle: it.handle, lang: it.rec.lang,
+        words: this.tagWords(it.src).map(w => w.replace(/^#/, '')),
+      });
     },
     // ----- Taste tags (the Taste box) -----
     // Readable words for a post: up to 2 hashtags (kept with #) and its 3 topic words.
@@ -3187,10 +3255,18 @@
       this.autoAt = now;
       const { set, changed } = XVSDiscover.rotate(this.auto, this.topTags(8), now);
       this.auto = set;
-      const live = xSearch.d.queue.some((e) => !e.retired && e.owners.has('auto'));
-      if (!changed && live) return;
+      const d = xSearch.d;
       if (changed) xSearch.drop('auto');
-      if (set.length) xSearch.forTopic(`${set.map(({ w }) => (w.includes(' ') ? `"${w}"` : w)).join(' OR ')} filter:videos`, 'auto', false, 0.8);
+      d.queue = d.queue.filter(e => e === d.busy?.entry || (!e.retired && now - e.at < XVSDiscover.OPTS.window));
+      const prior = d.queue.find(e => e.owners.has('auto'));
+      if (prior && (!prior.started || d.busy?.entry === prior) && now - prior.at < XVSDiscover.OPTS.window) return;
+      // Rotate a single slot without displacing a manual search.
+      if (d.queue.filter(e => !e.owners.has('auto') || e.owners.size > 1).length >= XVSDiscover.OPTS.size) return;
+      const tags = [...set.map(t => t.w), ...this.topTags(8).map(([w]) => w)];
+      const pick = XVSDiscover.plan(this.planner, d, now, tags, this.lessWords, this.profile.hidden);
+      if (!pick) return;
+      xSearch.drop('auto');
+      xSearch.forTopic(pick.query, 'auto', false, 0.8, pick.kind);
     },
     searchTop() {
       this.init();
@@ -3285,6 +3361,7 @@
       const before = this.profile.posts.get(id);
       const again = !undo && before?.explicit === 'more';
       XVSProfile.feedback(this.profile, it.rec, undo ? 'more-undo' : 'more', this.corpus, { words: this.tagWords(it.src), stack: true });
+      this.learnSearch(it, undo ? 0 : 2);
       this.visitMore = undo ? null : id;
       if (undo && this.profile.posts.get(id)?.explicit !== 'more') xSearch.drop(id);
       else if (!undo && !again) xSearch.forTopic(this.query(it), id);
@@ -3314,6 +3391,8 @@
       if (!it) { op.end('failed', { reason: 'no_clip' }); return toast('Couldn’t identify this video'); }
       XVSProfile.feedback(this.profile, it.rec, 'less-creator', this.corpus);
       if (/^\w{1,15}$/.test(it.handle)) this.hiddenNames[it.rec.creator] = it.handle;
+      this.learnSearch(it, -2);
+      xSearch.drop('auto');
       this.lastLess = { rec: it.rec, handle: it.handle, src: it.src, at: Date.now() };
       this.skipped.add(it.rec.id);
       this.save();
@@ -3547,7 +3626,7 @@
       try { localStorage.setItem(GATE_KEY, JSON.stringify({ last: Number.isFinite(this.d.last) ? this.d.last : null, blockedUntil: this.d.blockedUntil })); } catch (e) { diag.ev('storage.write_failed', { key: 'gate', err: e }); }
     },
     // A supported topic: owner = the post or tag that supports it.
-    forTopic(query, owner, byUser, support = 1) { if (query) { this.gateIn(); this.run(XVSDiscover.add(this.d, { query, owner: owner ?? query, byUser: !!byUser, support }, Date.now())); } },
+    forTopic(query, owner, byUser, support = 1, strategy) { if (query) { this.gateIn(); this.run(XVSDiscover.add(this.d, { query, owner: owner ?? query, byUser: !!byUser, support, strategy }, Date.now())); } },
     // A new feed page arrived: maybe fetch more for one queued topic.
     refill() { this.gateIn(); this.run(XVSDiscover.next(this.d, Date.now())); },
     // Support taken back (Super Like undone, tag removed).
@@ -3557,7 +3636,8 @@
     // a Community search), not only the one it started.
     dropWord(w) {
       const uses = (q) => q.replace(/\s*filter:\w+/g, '').replace(/\s+-\S+/g, '').replace(/[()]/g, ' ').split(' OR ').some((x) => x.trim().replace(/^"|"$/g, '').toLowerCase() === w);
-      for (const q of this.queries()) if (uses(q)) this.removeQuery(q);
+      for (const q of this.queries()) if (uses(q) || this.d.queue.some(e => e.query === q && e.strategy &&
+        (q.match(/"[^"]+"|[^\s()]+/g) || []).some(t => t.replace(/^"|"$/g, '').toLowerCase() === w))) this.removeQuery(q);
     },
     reset() { this.ctl?.abort(); this.d = XVSDiscover.create(); },
     // What is sent: the query, limited to recent posts (Age preference: 7 days
@@ -3605,6 +3685,7 @@
         tailored.capture(json);
         tailored.claim(json); // found by your own search: eligible for Your taste's own list
         const fresh = [...tailored.pool.keys()].filter((k) => !before.has(k) && !tailored.shown.has(k));
+        XVSDiscover.attribute(tailored.planner, job.entry.strategy, fresh);
         // the long-video search counts only clips of your lengths, so it retires when it stops finding them
         const long = isLongQuery(job.query) ? fresh.filter((k) => XVSRank.fitsLength(tailored.pool.get(k)?.rec.dur, tailored.prefs.bands) && tailored.pool.get(k)?.rec.dur > 0).length : null;
         const found = long ?? fresh.length;
