@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo.png" width="112" height="112" alt="Vibe Scroll">
+<img src="https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@a1da848cbcafe3f8731aa222b92afe7d80f53150/logo.png" width="112" height="112" alt="Vibe Scroll">
 
 # X Vibe Scroll (Browser)
 
