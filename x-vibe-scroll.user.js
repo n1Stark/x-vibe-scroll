@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Vibe Scroll for X (Twitter) BETA + Download
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.31
+// @version      1.2.0
 // @description  Swipe through X (Twitter) algorithmic feed on Browser. Follow X’s recommendations or Tailor (BETA) your own feed with the "Algorithm manager". Use the controller, built to be clean and primed for utility or switch to X’s native controls at any time. Includes a video downloader. Works on Mobile.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
-// @icon         data:image/png;base64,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
+// @icon         data:image/png;base64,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
 // @homepageURL  https://github.com/n1Stark/x-vibe-scroll
 // @updateURL    https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll.user.js
@@ -107,7 +107,7 @@
     'taste.branch_on', 'taste.branch_off', 'taste.branch_save', 'taste.reset_session', 'taste.clear', 'discovery.search', 'recovery.retry', 'recovery.reseek', 'recovery.quality', 'viewer.fullscreen', 'feed.continue'];
   const DIAG_OUTCOMES = ['succeeded', 'failed', 'canceled', 'timeout', 'blocked'];
   const DIAG_REASONS = ['confirmed', 'noop', 'superseded', 'left', 'teardown', 'evicted', 'cleared', 'handoff', 'no_feed', 'no_clip', 'no_button',
-    'prepare', 'busy', 'storage', 'limit', 'name', 'missing', 'signed_out', 'meta', 'http', 'aborted', 'dropped', 'error', 'pressed', 'other'];
+    'prepare', 'busy', 'storage', 'limit', 'name', 'missing', 'signed_out', 'meta', 'http', 'graphql', 'schema', 'stale_meta', 'deadline', 'aborted', 'dropped', 'error', 'pressed', 'other'];
   const DIAG_PROBLEMS = ['tailored_fallback', 'state_missing', 'switch_missing', 'viewer_bounced', 'post_missing', 'clip_unknown', 'feed_missing',
     'scroll_broken', 'drawer_missing', 'action_button_missing', 'layout_unknown', 'layout_partial', 'tailored_unready', 'other'];
   const DIAG_WARNINGS = ['late_start', 'late_switch', 'late_prepare', 'quality_patch', 'quality_apply', 'player_lookup', 'reopen_feed',
@@ -621,7 +621,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.31'; // keep in step with @version
+  const VERSION = '1.2.0'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -688,9 +688,21 @@
     if (Number.isFinite(saved.capW) && saved.capW >= 180) settings.capW = saved.capW;
     if (Number.isFinite(saved.capH) && saved.capH >= 40) settings.capH = saved.capH;
   } catch { /* storage unavailable */ }
+  let settingsTimer = null;
+  function saveSettingsSoon() {
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(saveSettings, 160);
+  }
+  function flushSettings() {
+    if (settingsTimer !== null) saveSettings();
+  }
   function saveSettings() {
+    clearTimeout(settingsTimer);
+    settingsTimer = null;
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { diag.ev('storage.write_failed', { key: 'settings', err: e }); }
   }
+
+  addEventListener('pagehide', flushSettings);
 
   // Power off (Shift+X or the power button under the hide button) keeps the
   // feed but hands it back to X: our controls, caption and progress bar go,
@@ -1093,8 +1105,10 @@
     function corpus() {
       return { n: 0, df: new Uint32Array(DIM) };
     }
-    function addToCorpus(c, rec) {
-      c.n++;
+    function addToCorpus(c, rec, previousSlots) {
+      if (previousSlots) {
+        for (const s of previousSlots) c.df[s]--;
+      } else c.n++;
       for (const s of rec.slots) c.df[s]++;
     }
 
@@ -1840,6 +1854,17 @@
 
     const allowed = (d, now, gap) => !d.busy && now >= d.blockedUntil && now - d.last >= gap;
 
+    // A wait can originate in a different tab. Preserve the first turn of
+    // topics still eligible when the wait began, even after a suspended tab
+    // wakes. Never extend a finished topic or an active pagination window.
+    function waitUntil(d, until, since, o = OPTS) {
+      d.blockedUntil = Math.max(d.blockedUntil, until);
+      for (const waiting of d.queue) {
+        if (!waiting.started && !waiting.retired && since - waiting.at < o.window)
+          waiting.at = Math.max(waiting.at, d.blockedUntil);
+      }
+    }
+
     function begin(d, entry, now) {
       const job = { query: entry.query, cursor: entry.cursor, owner: entry.owner, entry };
       d.busy = job;
@@ -1854,6 +1879,7 @@
     // A new supported query. Returns a job to run now, or null.
     function add(d, { query, owner, support = 1, strategy, byUser = false }, now, o = OPTS) {
       if (!query) return null;
+      for (const [key, at] of d.done) if (now - at >= o.sameQuery) d.done.delete(key);
       let entry = d.queue.find((e) => e.query === query);
       if (entry) {
         entry.support = Math.max(entry.support, support);
@@ -1873,7 +1899,7 @@
       if (entry.started && !byUser) return null;
       if (byUser && d.busy?.entry !== entry) {
         // Explicit reruns get a new paging window, still subject to the shared gate.
-        Object.assign(entry, { cursor: null, started: false, retired: false, runs: 0, empty: 0, at: Math.max(now, d.blockedUntil) });
+        Object.assign(entry, { cursor: null, started: false, retired: false, refreshed: false, runs: 0, empty: 0, at: Math.max(now, d.blockedUntil) });
       }
       return allowed(d, now, byUser ? o.userGap : o.gap) ? begin(d, entry, now) : null;
     }
@@ -1921,6 +1947,7 @@
         d.errors = 0;
         d.stats.ok++;
         if (!current(d, job)) { d.stats.stale++; return; }
+        e.refreshed = false;
         e.runs++;
         e.cursor = res.cursor && res.cursor !== job.cursor ? res.cursor : null;
         e.empty = res.found ? 0 : e.empty + 1;
@@ -1931,19 +1958,18 @@
       if (res.status === 429) {
         d.stats.limited++;
         const until = now + Math.max(o.rateLimit, Number.isFinite(res.retryAfter) ? res.retryAfter : 0);
-        d.blockedUntil = Math.max(d.blockedUntil, until);
-        // Time spent waiting for X is not an opportunity to run a first page.
         if (!e.runs) e.started = false;
-        for (const waiting of d.queue) {
-          if (!waiting.started && !waiting.retired && now - waiting.at < o.window)
-            waiting.at = Math.max(waiting.at, d.blockedUntil);
-        }
+        waitUntil(d, until, job.entry.ranAt, o);
         return;
       }
       if (!e.runs) e.started = false; // first page failed: try again after the wait
       if (res.aborted) return;
       d.errors++;
-      d.blockedUntil = now + Math.min(o.backoffMax, o.backoff * 2 ** (d.errors - 1));
+      const gap = Math.min(o.backoffMax, o.backoff * 2 ** (d.errors - 1));
+      const until = now + Math.max(gap, res.retryAfter || 0);
+      if (res.retryAfter > gap) waitUntil(d, until, e.ranAt, o);
+      else d.blockedUntil = Math.max(d.blockedUntil, until);
+      if (res.refresh) return;
       if (res.status >= 400 && res.status < 500) e.retired = true; // this query is refused: don't repeat it
     }
 
@@ -2031,7 +2057,7 @@
       return options.find(item => (draw -= item.weight) < 0) || null;
     }
 
-    return { planner, plan, vote, attribute, OPTS, ROTATE, create, add, remove, removeQuery, next, current, done, rotate };
+    return { planner, plan, vote, attribute, OPTS, ROTATE, create, add, remove, removeQuery, next, current, done, waitUntil, rotate };
   })();
   // </reco>
 
@@ -2824,11 +2850,15 @@
       const p = this.post(result);
       if (!p) return null;
       let item = this.pool.get(p.id);
-      if (!item) {
+      if (!item?.result) {
+        // A visible post can reach the player before its full feed result.
+        // Replace its partial features without counting the post twice.
         const rec = XVSFeatures.extract(p);
-        XVSFeatures.addToCorpus(this.corpus, rec);
-        item = { rec, result, entry: null, handle: p.handle, src: { text: p.text, hashtags: p.hashtags }, media: this.mediaOf(result), liked: p.liked, post: p };
+        XVSFeatures.addToCorpus(this.corpus, rec, item?.initialSlots);
+        if (item) this.pool.delete(p.id);
+        item = { rec, result, entry: null, handle: p.handle || item?.handle || '', src: { text: p.text, hashtags: p.hashtags }, media: this.mediaOf(result), liked: p.liked || !!item?.liked, post: p };
         this.pool.set(p.id, item);
+        if (this.notes.has(p.id)) this.enrich(p.id);
         if (this.pool.size > POOL_MAX) this.pool.delete(this.pool.keys().next().value);
       } else if (entry) { this.pool.delete(p.id); this.pool.set(p.id, item); } // on this page again: newest, so the page's own adds never evict it
       if (entry) item.entry = entry;
@@ -2846,20 +2876,19 @@
     mediaOf(result) {
       const r = result?.tweet ?? result;
       const orig = (r?.legacy?.retweeted_status_result ?? r?.retweeted_status_result)?.result;
-      return [r, orig?.tweet ?? orig].flatMap((x) => x?.legacy?.extended_entities?.media ?? []).filter((m) => m?.type === 'video').map((m) => String(m.id_str ?? m.media_key ?? '')).filter(Boolean);
+      return [r, orig?.tweet ?? orig].flatMap((x) => x?.legacy?.extended_entities?.media ?? x?.extended_entities?.media ?? x?.entities?.media ?? []).filter((m) => m?.type === 'video').map((m) => String(m.id_str ?? m.media_key ?? '')).filter(Boolean);
     },
-    // Not served again: posts already shown, the same video under another post,
-    // and videos you liked on X (they stay in the pool as evidence of your taste).
-    // Posts in a search answer of yours: marked as your own list.
-    claim(json) {
-      const walk = (o, depth) => {
-        if (!o || typeof o !== 'object' || depth > 40) return;
-        if (o.__typename === 'Tweet' && o.rest_id) { const it = this.pool.get(String(o.rest_id)); if (it) it.mine = true; }
-        for (const k in o) walk(o[k], depth + 1);
-      };
-      walk(json, 0);
+    // Only actual results of our search qualify for Your taste's own list.
+    captureSearch(rows) {
+      this.init();
+      for (const row of rows) {
+        const item = this.add(row);
+        if (item) item.mine = true;
+      }
+      if (this.dirty) { this.dirty = false; this.save(); }
     },
-    servable(it) { return !repeats.viewTime(it) && !this.shown.has(it.rec.id) && !it.liked && !(it.media ?? []).some((m) => this.shownMedia.has(m) || this.likedMedia.has(m)); },
+    // Exclude shown posts, repeat media and videos already liked on X.
+    servable(it) { return !!it.result && !repeats.viewTime(it) && !this.shown.has(it.rec.id) && !it.liked && !it.media.some((m) => this.shownMedia.has(m) || this.likedMedia.has(m)); },
     // Any other GraphQL response: collect its video posts.
     capture(json) {
       this.init();
@@ -2913,7 +2942,7 @@
         const theme = direction ? new Set(direction.links.flatMap((k) => [...linkWords[k]])) : null;
         const nextSlot = this.served + 1;
         const eligible = (it) => {
-          if (it.rec.id === pin || it.liked || this.profile.hidden.has(it.rec.creator) || it.media.some((k) => this.likedMedia.has(k))) return false;
+          if (!it.result || it.rec.id === pin || it.liked || this.profile.hidden.has(it.rec.creator) || it.media.some((k) => this.likedMedia.has(k))) return false;
           if (!branch) return !own || it.mine;
           const words = new Set(tagWords(it.src.text));
           if (branch.tags.some((tag) => tagWords(tag).every((w) => words.has(w)))) return true;
@@ -3009,6 +3038,9 @@
         const ordered = entries.flatMap(e => pageSlots.has(e) ? (next < ranked.length ? [ranked[next++]] : []) : [e]);
         entries.splice(0, entries.length, ...ordered);
         this.recent = this.recent.slice(-20);
+        for (const set of [this.shown, this.shownMedia]) {
+          while (set.size > 5000) set.delete(set.values().next().value);
+        }
       }
       if (!onboard.blocking()) { this.autoSearch(); xSearch.refill(); } // no discovery behind the onboarding chooser or tour
       if (this.dirty) { this.dirty = false; this.save(); }
@@ -3036,8 +3068,11 @@
           id, creator: t.user ?? t.user_id_str ?? '', ...src, lang: t.lang, createdAt: Date.parse(t.created_at) || 0,
         });
         XVSFeatures.addToCorpus(this.corpus, rec);
-        it = { rec, result: null, entry: null, handle: '', src, post: { id, creator: rec.creator, ...src, lang: t.lang, createdAt: rec.createdAt } };
+        // Enrichment may replace rec.slots before the full result arrives.
+        it = { rec, initialSlots: rec.slots, result: null, entry: null, handle: '', src, media: this.mediaOf(t), liked: !!t.favorited,
+          post: { id, creator: rec.creator, ...src, lang: t.lang, createdAt: rec.createdAt } };
         this.pool.set(id, it);
+        if (this.pool.size > POOL_MAX) this.pool.delete(this.pool.keys().next().value);
       }
       it.handle ||= postAuthor(id).user ?? '';
       return it;
@@ -3598,12 +3633,66 @@
   // X's search page makes, for the topics you support (reco/discover.js picks
   // which and when: a small queue, one request at a time, limits and backoff).
   // Results join the pool; X's next feed page can then play them.
-  const bottomCursor = (o, d = 0) => {
-    if (!o || typeof o !== 'object' || d > 14) return null;
-    if (o.cursorType === 'Bottom' && typeof o.value === 'string') return o.value;
-    for (const k in o) { const c = bottomCursor(o[k], d + 1); if (c) return c; }
-    return null;
-  };
+  // Read X's search results without editing the response. Only follow known
+  // item wrappers inside a timeline. Quotes and ads are not search hits.
+  function searchPage(data) {
+    if (!data || typeof data !== 'object') return null;
+    const search = data.search_by_raw_query?.search_timeline;
+    const timeline = search?.timeline ?? search ?? data.timeline;
+    const instructions = timeline?.instructions;
+    const rows = new Map();
+    let cursor = null, recognized = false;
+    const promoted = o => o?.promotedMetadata || o?.promoted_metadata || /^promoted-/.test(o?.entryId);
+    function result(raw) {
+      const t = raw?.tweet ?? raw;
+      const original = (t?.legacy?.retweeted_status_result ?? t?.retweeted_status_result)?.result;
+      const tweet = original?.tweet ?? original ?? t;
+      if (tweet?.rest_id && tweet.legacy && !promoted(tweet)) rows.set(tweet.rest_id, tweet);
+    }
+    function entry(e, depth = 0) {
+      if (!e || depth > 4) return;
+      const content = e.content ?? e.item ?? e;
+      const item = content.itemContent ?? content.item?.itemContent ?? content;
+      if (promoted(e) || promoted(content) || promoted(item)) { recognized = true; return; }
+      const c = content.operation?.cursor ?? item;
+      const type = c.cursorType ?? content.cursorType;
+      if (type || /^cursor-/.test(e.entryId)) {
+        recognized = true;
+        const value = c.value ?? content.value;
+        if ((type === 'Bottom' || (!type && /^cursor-bottom/.test(e.entryId))) && typeof value === 'string' && value) cursor = value;
+        return;
+      }
+      if (item.tweet_results) {
+        recognized = true;
+        result(item.tweet_results.result);
+      }
+      if (Array.isArray(content.items)) for (const child of content.items) entry(child, depth + 1);
+    }
+    if (Array.isArray(instructions)) {
+      recognized = instructions.length === 0;
+      for (const ins of instructions) {
+        if (ins?.entry) entry(ins.entry);
+        for (const entries of [ins?.entries, ins?.moduleItems]) {
+          if (!Array.isArray(entries)) continue;
+          if (!entries.length) recognized = true;
+          for (const e of entries) entry(e);
+        }
+      }
+    } else {
+      // Older response wrappers can contain a flat list. Stop at the first
+      // tweet boundary so a quoted post or nested cursor cannot leak out.
+      function walk(o, depth) {
+        if (!o || typeof o !== 'object' || depth > 14 || promoted(o)) return;
+        if (o.__typename === 'Tweet' || o.__typename === 'TweetWithVisibilityResults') return result(o);
+        if (o.tweet_results) return result(o.tweet_results.result);
+        if (o.cursorType) return entry(o);
+        for (const child of Object.values(o)) walk(child, depth + 1);
+      }
+      walk(data, 0);
+      recognized = rows.size > 0;
+    }
+    return recognized ? { rows: [...rows.values()], cursor } : null;
+  }
   // How long the server asks us to wait, in ms (0 when it doesn't say).
   const retryMs = (res) => {
     const now = Date.now();
@@ -3616,6 +3705,18 @@
       Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 0,
       Number.isFinite(date) ? date - now : 0);
   };
+  function searchFailure(response, body, page) {
+    const errors = Array.isArray(body?.errors) ? body.errors : [];
+    const error = (reason, status = response.status) => ({ reason, status });
+    if (!response.ok) return error(response.status === 404 ? 'stale_meta' : 'http');
+    if (errors.some(e => e?.code === 88 || e?.extensions?.code === 'RATE_LIMITED')) return error('graphql', 429);
+    if (errors.some(e => [32, 89, 215].includes(e?.code) || e?.extensions?.code === 'UNAUTHENTICATED')) return error('signed_out', 401);
+    if (errors.some(e => e?.extensions?.code === 'FORBIDDEN')) return error('graphql', 403);
+    if (errors.some(e => e?.extensions?.code === 'PERSISTED_QUERY_NOT_FOUND' || /PersistedQueryNotFound|features cannot be null/i.test(e?.message ?? '')))
+      return error('stale_meta', 404);
+    if (page && (!errors.length || page.rows.length)) return null;
+    return error(errors.length ? 'graphql' : 'schema');
+  }
   const xSearch = {
     d: XVSDiscover.create(),
     meta: null,
@@ -3626,11 +3727,14 @@
     removeQuery(query) {
       if (XVSDiscover.removeQuery(this.d, query)) this.ctl?.abort();
     },
-    async getMeta() {
+    async getMeta(signal) {
       if (this.meta) return this.meta;
       const src = [...document.scripts].map((el) => el.src).find((u) => /^https:\/\/abs\.twimg\.com\/responsive-web\/client-web[^/]*\/main\.[^/]+\.js$/.test(u));
       if (!src) throw new Error('X’s main script not found');
-      const txt = await (await nativeFetch.call(window, src)).text();
+      const response = await nativeFetch.call(window, src, { signal, cache: 'no-cache', credentials: 'omit', redirect: 'error' });
+      if (response.ok === false) throw new Error('Search metadata unavailable');
+      const txt = await response.text();
+      signal.throwIfAborted();
       const m = txt.match(/queryId:"([\w-]+)",operationName:"SearchTimeline",operationType:"query",metadata:\{featureSwitches:\[([^\]]*)\]/);
       const bearer = txt.match(/"Bearer (AAAAAAAAAAAAAAAAAAAAA[\w%]+)"/)?.[1] ?? txt.match(/"(AAAAAAAAAAAAAAAAAAAAA[\w%]{40,})"/)?.[1];
       if (!m || !bearer) throw new Error('X’s search request not found');
@@ -3645,9 +3749,11 @@
     gateIn() {
       const g = readJSON(localStorage, GATE_KEY);
       if (Number.isFinite(g?.last)) this.d.last = Math.max(this.d.last, g.last);
-      if (Number.isFinite(g?.blockedUntil)) this.d.blockedUntil = Math.max(this.d.blockedUntil, g.blockedUntil);
+      if (Number.isFinite(g?.blockedUntil) && g.blockedUntil > this.d.blockedUntil)
+        XVSDiscover.waitUntil(this.d, g.blockedUntil, Number.isFinite(g.last) ? g.last : Date.now());
     },
     gateOut() {
+      this.gateIn();
       try { localStorage.setItem(GATE_KEY, JSON.stringify({ last: Number.isFinite(this.d.last) ? this.d.last : null, blockedUntil: this.d.blockedUntil })); } catch (e) { diag.ev('storage.write_failed', { key: 'gate', err: e }); }
     },
     // A supported topic: owner = the post or tag that supports it.
@@ -3677,6 +3783,12 @@
       if (!job) return;
       this.gateOut(); // claim the slot before the request goes out
       const ctl = (this.ctl = new AbortController());
+      let expired = false;
+      const deadline = setTimeout(() => {
+        if (ctl.signal.aborted) return;
+        expired = true;
+        ctl.abort();
+      }, 15000);
       const d = this.d;
       let res = { ok: false, status: 0 };
       // what kind of search (never its words): the owner's kind
@@ -3685,7 +3797,8 @@
       let why = 'error';
       try {
         why = 'meta';
-        const { id, features, bearer } = await this.getMeta();
+        const { id, features, bearer } = await this.getMeta(ctl.signal);
+        ctl.signal.throwIfAborted();
         const csrf = document.cookie.match(/(?:^|; )ct0=([^;]+)/)?.[1];
         why = 'signed_out';
         if (!csrf) throw new Error('not signed in');
@@ -3698,29 +3811,41 @@
           headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', 'x-csrf-token': csrf, 'x-twitter-auth-type': 'OAuth2Session', 'x-twitter-active-user': 'yes' },
           body: JSON.stringify({ variables, features, queryId: id }),
         });
-        if (!r.ok) {
-          res = { ok: false, status: r.status, retryAfter: retryMs(r) };
-          why = 'http';
-          if (res.retryAfter || r.status === 429) diag.ev('discovery.backoff', { status: r.status, waitMs: res.retryAfter });
-          throw new Error(`search answered ${r.status}`);
+        // A successful HTTP transport can still carry a GraphQL failure.
+        // Treat a real empty timeline as success, never an error-only envelope.
+        const json = r.ok ? await r.json() : null;
+        ctl.signal.throwIfAborted();
+        const page = searchPage(json?.data);
+        const failure = searchFailure(r, json, page);
+        if (failure) {
+          why = failure.reason;
+          res = { ok: false, status: failure.status, retryAfter: retryMs(r) };
+          if (why === 'stale_meta' && d === this.d && !job.entry.refreshed) {
+            // Retry once on a normal, paced refill. No immediate second request.
+            this.meta = null;
+            job.entry.refreshed = true;
+            res.refresh = true;
+          }
+          if (res.retryAfter || res.status === 429) diag.ev('discovery.backoff', { status: res.status, waitMs: res.retryAfter });
+          throw new Error('Search failed');
         }
-        const json = await r.json();
         if (d !== this.d || !XVSDiscover.current(d, job)) { res = { ok: true }; op.end('canceled', { reason: 'dropped' }); return; } // dropped meanwhile: results discarded
         const before = new Set(tailored.pool.keys());
-        tailored.capture(json);
-        tailored.claim(json); // found by your own search: eligible for Your taste's own list
+        if (page.rows.length) tailored.captureSearch(page.rows);
         const fresh = [...tailored.pool.keys()].filter((k) => !before.has(k) && !tailored.shown.has(k));
         XVSDiscover.attribute(tailored.planner, job.entry.strategy, fresh);
         // the long-video search counts only clips of your lengths, so it retires when it stops finding them
         const long = isLongQuery(job.query) ? fresh.filter((k) => XVSRank.fitsLength(tailored.pool.get(k)?.rec.dur, tailored.prefs.bands) && tailored.pool.get(k)?.rec.dur > 0).length : null;
         const found = long ?? fresh.length;
-        res = { ok: true, cursor: bottomCursor(json), found };
+        res = { ok: true, cursor: page.cursor, found };
         op.end('succeeded', { found, fresh: fresh.length, pool: tailored.pool.size, queued: d.queue.length, status: r.status });
         if (found && !job.cursor) ui.noteDot('more');
       } catch (e) {
-        if (ctl.signal.aborted) { res = { ok: false, aborted: true }; op.end('canceled', { reason: 'aborted' }); }
+        if (expired) op.end('timeout', { reason: 'deadline' });
+        else if (ctl.signal.aborted) { res = { ok: false, aborted: true }; op.end('canceled', { reason: 'aborted' }); }
         else op.end('failed', { reason: why, ...(res.status && { status: res.status }), ...(why !== 'http' && { err: e }) });
       } finally {
+        clearTimeout(deadline);
         XVSDiscover.done(d, job, res, Date.now());
         if (d === this.d) this.gateOut(); // a wait X asked for holds in every tab
         if (this.ctl === ctl) this.ctl = null;
@@ -4271,7 +4396,16 @@
   // Inside the feed
 
   // The visible feed (an old one can linger briefly after a switch).
+  // Share DOM reads only within a single synchronous viewer tick.
+  // A click, scroll or subsequent tick always resolves the live slide again.
+  let tickView = null;
   function feedEl() {
+    if (tickView?.feed?.isConnected) return tickView.feed;
+    const feed = findFeed();
+    if (tickView) tickView.feed = feed;
+    return feed;
+  }
+  function findFeed() {
     const all = document.querySelectorAll(X.feed);
     if (all.length < 2) return all[0] ?? null;
     let best = null;
@@ -4512,19 +4646,30 @@
   function currentVideo() {
     const feed = feedEl();
     if (!feed) return null;
+    const cached = tickView?.clip;
+    if (cached && cached.feed === feed && cached.video.isConnected && cached.id === currentTweetId() &&
+        cached.top === feed.scrollTop && feed.contains(cached.video)) return cached.video;
     const bounds = feed.getBoundingClientRect();
     const mid = (Math.max(0, bounds.top) + Math.min(innerHeight, bounds.bottom)) / 2;
     const id = currentTweetId();
-    return [...feed.querySelectorAll('video')].filter((video) => {
+    const video = [...feed.querySelectorAll('video')].filter((video) => {
       const r = video.getBoundingClientRect();
       const post = video.closest('article')?.querySelector('a[href*="/status/"] time')?.parentElement?.href?.match(/\/status\/(\d+)/)?.[1];
       return (!post || !id || post === id) && r.width > 0 && r.top <= mid && r.bottom >= mid;
     }).sort((a,b) => Number(b.readyState >= 2) - Number(a.readyState >= 2))[0] ?? null;
+    if (tickView && video) tickView.clip = { feed, video, id, top: feed.scrollTop };
+    return video;
+  }
+  function playRejected(v, err) {
+    if (!live() || currentVideo() !== v || err?.name === 'AbortError') return;
+    diag.ev('playback.play_rejected', { err });
+    if (err?.name === 'NotAllowedError') toast('Playback blocked · Click Play to resume', '', 'play');
+    else if (err?.name === 'NotSupportedError') toast('Video unavailable · Use Retry video', '', 'warn');
   }
   function togglePlay() {
     const v = currentVideo();
     if (!v) return;
-    if (v.paused) v.play().catch((e) => diag.ev('playback.play_rejected', { err: e }));
+    if (v.paused) v.play().catch(err => playRejected(v, err));
     else { mediaWatch.userPaused(); v.pause(); }
   }
   function seekTo(seconds) {
@@ -4632,7 +4777,7 @@
     diag.ev('playback.clip_end', { action: act === 'next' ? 'auto-scroll' : act, how });
     if (act === 'loop') {
       v.currentTime = 0;
-      v.play().catch(() => {});
+      v.play().catch(err => playRejected(v, err));
     } else {
       // X may advance on ended itself. Allow its pager to settle first.
       const feed = feedEl();
@@ -4673,13 +4818,13 @@
     settings.volume = Math.round(clamp(v, 0, 1) * 100) / 100;
     feedVideos().forEach(applyPlayback);
     ui.syncVolume();
-    saveSettings();
+    saveSettingsSoon();
   }
   function setSpeed(s) {
     settings.speed = s;
     feedVideos().forEach(applyPlayback);
     ui.syncPanel();
-    saveSettings();
+    saveSettingsSoon();
   }
 
   // Reservations belong to the current feed. Only a displayed frame records a view.
@@ -4713,7 +4858,8 @@
         if (actual && known.length && !known.some((k) => k.match(/\d+$/)?.[0] === actual)) { this.sample = null; return; }
         if (actual) keys.push('m:' + actual);
         const fresh = !keys.some((k) => this.viewed.has(k) || this.seen.has(k));
-        for (const k of keys) { this.viewed.delete(k); this.viewed.set(k, Date.now()); this.seen.add(k); }
+        for (const k of keys) { this.viewed.delete(k); this.viewed.set(k, Date.now()); this.seen.delete(k); this.seen.add(k); }
+        while (this.seen.size > 5000) this.seen.delete(this.seen.values().next().value);
         while (this.viewed.size > 5000) this.viewed.delete(this.viewed.keys().next().value);
         if (!fresh || this.direction <= 0 || feedNow() !== 'tailored' || tailored.activeProfile !== BRANCH) return;
         const progress = readJSON(sessionStorage, BRANCH_KEY + ':progress') ?? {};
@@ -4799,6 +4945,7 @@
             later += old.length;
           }
           for (const [e, k] of kept) for (const x of k) this.served.add(x);
+          while (this.served.size > 10000) this.served.delete(this.served.values().next().value);
           return;
         }
         for (const k in o) find(o[k], depth + 1);
@@ -5209,7 +5356,7 @@ ${ink}${clear}`;
   // confirm: the menu item to pick after the press (repost), clicked before X's UI hides again.
   async function pressX(sel, onSel, confirm, id) {
     const press = async (b) => {
-      const buttonId = sel === X.like ? actionButtonPostId(b) : null;
+      const buttonId = actionButtonPostId(b);
       if (currentTweetId() !== id || (buttonId && buttonId !== id)) return null;
       const was = b.dataset.testid === onSel;
       if (!confirm) { b.click(); return was; }
@@ -5240,12 +5387,7 @@ ${ink}${clear}`;
     b = await poll(sel, 6, 80);
     return b ? press(b) : null;
   }
-  // What you just pressed, shown at once and kept until X's store agrees
-  // (X updates it a moment later; reading it alone made the heart flicker and
-  // let the next-wheel like twice, i.e. unlike). kind -> { id, on, until }
-  const pressed = {};
-  const PRESS_HOLD = 4000;
-  const LIKE_HOLD = 30000;
+  // Last confirmed like state for slides whose native controls have unmounted.
   const knownLikes = new Map();
   function rememberLike(id, state) {
     knownLikes.delete(id);
@@ -5255,12 +5397,11 @@ ${ink}${clear}`;
   function likeState(id, fromStore, button) {
     if (!id) return false;
     const buttonId = actionButtonPostId(button);
-    const native = buttonId === id ? button.dataset.testid === X.liked : undefined;
+    const native = button && (!buttonId || buttonId === id) ? button.dataset.testid === X.liked : undefined;
     const actual = typeof fromStore === 'boolean' ? fromStore : native;
     const previous = knownLikes.get(id);
-    if (previous?.until && Date.now() <= previous.until && fromStore !== previous.on) return previous.on;
     if (typeof actual === 'boolean') {
-      if (previous?.on !== actual || previous.until) rememberLike(id, { on: actual });
+      if (previous?.on !== actual) rememberLike(id, { on: actual });
       return actual;
     }
     return previous?.on ?? false;
@@ -5274,47 +5415,64 @@ ${ink}${clear}`;
     const like = id && xButton(X.like);
     const mark = id && xButton(X.bookmark);
     const rt = id && xButton(X.repost);
-    const held = (kind, fromX) => {
-      const p = pressed[kind];
-      if (!p || p.id !== id || Date.now() > p.until) return fromX;
-      if (fromX === p.on) delete pressed[kind]; // X caught up
-      return p.on;
-    };
     return {
       canLike: !!like || !!t,
       liked: likeState(id, t?.favorited ?? t?.legacy?.favorited, like),
       canMark: !!mark || !!t,
-      marked: held('bookmark', t?.bookmarked ?? t?.legacy?.bookmarked ?? (mark ? mark.dataset.testid === X.bookmarked : false)),
+      marked: t?.bookmarked ?? t?.legacy?.bookmarked ?? (mark?.dataset.testid === X.bookmarked),
       canRepost: !!rt || !!t,
-      reposted: held('repost', t?.retweeted ?? t?.legacy?.retweeted ?? (rt ? rt.dataset.testid === X.reposted : false)),
+      reposted: t?.retweeted ?? t?.legacy?.retweeted ?? (rt?.dataset.testid === X.reposted),
     };
   }
+  // Verify X's own state before applying local feedback. Never
+  // click twice on timeout: that could undo a successful account action.
+  function nativeActionState(kind, id, sel, onSel) {
+    const t = getState()?.entities?.tweets?.entities?.[id];
+    const key = { like: 'favorited', bookmark: 'bookmarked', repost: 'retweeted' }[kind];
+    const stored = t?.[key] ?? t?.legacy?.[key];
+    if (typeof stored === 'boolean') return stored;
+    const button = xButton(sel);
+    const owner = actionButtonPostId(button);
+    if (!button || (owner && owner !== id)) return undefined;
+    return button.dataset.testid === onSel;
+  }
+  const verifyingActions = new Set();
   let pressing = false;
   async function toggleAction(kind) {
-    if (pressing) return diag.ev('action.blocked', { action: kind, reason: 'busy' });
-    pressing = true;
+    const id = currentTweetId();
+    const key = kind + ':' + id;
+    if (pressing || verifyingActions.has(key)) return diag.ev('action.blocked', { action: kind, reason: 'busy' });
     const [sel, onSel, confirm] = { like: [X.like, X.liked], bookmark: [X.bookmark, X.bookmarked], repost: [X.repost, X.reposted, X.repostConfirm] }[kind];
     const op = diag.op(`action.${kind}`);
+    if (!id) return op.end('failed', { reason: 'no_clip' });
+    verifyingActions.add(key);
     try {
-      const id = currentTweetId();
-      if (!id) return op.end('failed', { reason: 'no_clip' });
-      const was = await pressX(sel, onSel, confirm, id);
-      if (was !== null) {
-        if (kind === 'like') rememberLike(id, { on: !was, until: Date.now() + LIKE_HOLD });
-        else pressed[kind] = { id, on: !was, until: Date.now() + PRESS_HOLD };
+      let was;
+      pressing = true;
+      try { was = await pressX(sel, onSel, confirm, id); }
+      finally { pressing = false; }
+      if (!live() || currentTweetId() !== id) return op.end('canceled', { reason: 'left' });
+      if (was === null) {
+        op.end('failed', { reason: 'no_button' });
+        return toast(`Couldn’t reach X’s ${kind} button`, 'no X action button for the video on screen', 'warn');
       }
-      // X's own control was pressed (its state flips on X's side; not re-read here)
-      if (was !== null) op.end('succeeded', { reason: 'pressed', on: !was });
-      if (currentTweetId() !== id) { if (was === null) op.end('canceled', { reason: 'left' }); return; } // you moved on: nothing to report
-      if (was === null) { op.end('failed', { reason: 'no_button' }); return toast(`Couldn’t reach X’s ${kind} button`, 'no X action button for the video on screen', 'warn'); }
-      ui.pulse(kind, !was);
-      if (!was && tailored.on()) tailored.acted(kind); // like, bookmark, repost
-      setTimeout(ui.syncActions, 350);
-    } catch (e) {
-      op.end('failed', { reason: 'error', err: e });
-      throw e;
+      for (const delay of [0, 100, 200, 400, 800, 1000]) {
+        if (delay) await later(delay);
+        if (!live() || currentTweetId() !== id) return op.end('canceled', { reason: 'left' });
+        if (nativeActionState(kind, id, sel, onSel) !== !was) continue;
+        if (kind === 'like') rememberLike(id, { on: !was });
+        op.end('succeeded', { reason: 'confirmed', on: !was });
+        ui.pulse(kind, !was);
+        if (!was && tailored.on()) tailored.acted(kind);
+        return;
+      }
+      op.end('timeout');
+      toast(`Couldn’t confirm ${kind} on X`, '', 'warn');
+    } catch (err) {
+      op.end('failed', { reason: 'error', err });
     } finally {
-      pressing = false;
+      verifyingActions.delete(key);
+      if (live() && currentTweetId() === id) ui.syncActions();
     }
   }
 
@@ -5378,17 +5536,24 @@ ${ink}${clear}`;
           const mediaId = X.mediaIdInUrl.exec(variants[0]?.url ?? '')?.[1] ??
             String(media.id_str ?? media.media_key ?? '').match(/\d+$/)?.[0];
           if (!mediaId) return null;
-          const best = variants.sort((a, b) => b.bitrate - a.bitrate)[0];
-          if (!groups.has(mediaId) || best?.bitrate > (groups.get(mediaId)?.bitrate ?? -1)) groups.set(mediaId, best);
+          // Merge duplicates from X's store and the candidate pool. Never cross
+          // media IDs, even when a malformed variant list mixes two videos.
+          const candidates = groups.get(mediaId) ?? new Map();
+          for (const variant of variants) {
+            if (X.mediaIdInUrl.exec(variant.url)?.[1] !== mediaId) continue;
+            if ((candidates.get(variant.url)?.bitrate ?? -1) < variant.bitrate) candidates.set(variant.url, variant);
+          }
+          groups.set(mediaId, candidates);
         }
       }
     }
-    if (playing) {
-      if (groups.size && !groups.has(playing)) return null;
-      return groups.get(playing) ?? (direct ? { url: direct, bitrate: 0 } : null);
-    }
-    if (groups.size !== 1) return null;
-    return groups.values().next().value ?? null;
+    if (playing ? groups.size && !groups.has(playing) : groups.size !== 1) return null;
+    const selected = playing ? groups.get(playing) : groups.values().next().value;
+    const sorted = [...(selected?.values() ?? [])].sort((a, b) => b.bitrate - a.bitrate);
+    const best = sorted[0];
+    if (!best) return direct ? { url: direct, bitrate: 0 } : null;
+    const lower = sorted.find(v => v.bitrate > 0 && v.bitrate < best.bitrate);
+    return lower ? { ...best, fallback: lower.url } : best;
   }
 
   // Hover text for the download button: resolution from the MP4 path. Nothing is fetched.
@@ -5414,14 +5579,14 @@ ${ink}${clear}`;
         toast('Couldn’t identify this clip', '', 'download');
         return;
       }
-      const url = currentDownloadUrl(video, id);
+      const { url, fallback } = currentDownloadVariant(video, id) ?? {};
       if (!url) {
         if (managed) ui.showToast('No direct MP4', 'download', downloadPostUrl(id));
         else toast('No matching MP4 for this clip', '', 'download');
         return;
       }
-      request = { id, video, url, ...(managed ? { postUrl: downloadPostUrl(id) } : {}) };
-      button.setAttribute('data-xvs-download', JSON.stringify({ id, url }));
+      request = { id, video, url, fallback, ...(managed ? { postUrl: downloadPostUrl(id) } : {}) };
+      button.setAttribute('data-xvs-download', JSON.stringify({ id, url, fallback }));
       if (managed) toast('Requesting browser download', '', 'download');
     });
     button.addEventListener('xvs:download-result', (e) => {
@@ -5472,7 +5637,9 @@ ${ink}${clear}`;
         }
         chunks.push(value);
       }
-      if (!bytes) throw new Error('X returned an empty MP4');
+      const expected = Number(response.headers.get('content-length'));
+      if (!bytes || (expected > 0 && expected !== bytes && !response.headers.get('content-encoding')))
+        throw new Error('Incomplete MP4');
       return new Blob(chunks, { type: 'video/mp4' });
     } finally {
       reader.releaseLock();
@@ -5496,22 +5663,33 @@ ${ink}${clear}`;
       toast('Couldn’t identify this clip', '', 'download');
       return;
     }
-    const postUrl = downloadPostUrl(id);
-    const url = currentDownloadUrl(video, id);
-    if (!url) { ui.showToast('No direct MP4', 'download', postUrl); return; }
-    return bufferUserscriptDownload({ id, video, url, postUrl }, button, andSkip);
+    const { url, fallback } = currentDownloadVariant(video, id) ?? {};
+    if (!url) { ui.showToast('No direct MP4', 'download', downloadPostUrl(id)); return; }
+    return bufferUserscriptDownload({ id, video, url, fallback }, button, andSkip);
   }
 
-  async function bufferUserscriptDownload({ id, video, url, postUrl = downloadPostUrl(id) }, button, andSkip) {
+  async function bufferUserscriptDownload({ id, video, url, fallback }, button, andSkip) {
     if (userscriptDownloadPending) return;
     userscriptDownloadPending = true;
     if (!andSkip) button.disabled = true;
     toast('Preparing download', '', 'download');
     try {
-      const response = await nativeFetch.call(window, url, {
-        mode: 'cors', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(120000),
+      const signal = AbortSignal.timeout(120000);
+      const fetchFile = file => nativeFetch.call(window, file, {
+        mode: 'cors', credentials: 'omit', redirect: 'error', signal,
       });
-      const clip = await readDownload(response);
+      let clip;
+      let response;
+      try {
+        response = await fetchFile(url);
+        clip = await readDownload(response);
+      } catch (err) {
+        if (!fallback || signal.aborted || (response && ![200, 404, 410, 500, 502, 503, 504].includes(response.status))) throw err;
+      }
+      if (!clip && fallback && !signal.aborted) {
+        toast('Trying a smaller MP4', '', 'download');
+        clip = await readDownload(await fetchFile(fallback));
+      }
       if (!clip) { ui.showToast('Over 500 MB: get the extension', 'download', { href: EXTENSION_URL, label: 'Extension on GitHub' }); return; }
       const link = document.createElement('a');
       const objectUrl = URL.createObjectURL(clip);
@@ -8145,8 +8323,16 @@ ${ink}${clear}`;
       }
       fitDrawer(drawer, Math.min(seekBar.getBoundingClientRect().top, Math.round(top)));
     }
+    // Layout runs on the viewer tick. Between ticks only paint the playhead
+    // of a playing clip, without searching the feed or measuring overlays.
+    let frame = 0;
+    function paintHead(v) {
+      const p = v && v.duration > 0 && Number.isFinite(v.duration) ? v.currentTime / v.duration : 0;
+      fillEl.style.width = knobEl.style.left = (p * 100) + '%';
+    }
     function syncProgress() {
       if (!seekBar) return;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
       const v = currentVideo();
       const d = v?.duration;
       const ok = v && isFinite(d) && d > 0;
@@ -8160,9 +8346,16 @@ ${ink}${clear}`;
       }
       if (seekBar.hidden) return;
       placeSeek();
-      const p = ok ? t / d : 0;
-      fillEl.style.width = `${p * 100}%`;
-      knobEl.style.left = `${p * 100}%`;
+      paintHead(v);
+      if (!frame && v && !v.paused && !v.ended) {
+        const advance = () => {
+          frame = 0;
+          if (!v.isConnected || v.paused || v.ended || document.hidden || seekBar.hidden || !inViewer()) return;
+          paintHead(v);
+          frame = requestAnimationFrame(advance);
+        };
+        frame = requestAnimationFrame(advance);
+      }
       let buf = 0;
       if (ok) for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= t) buf = Math.max(buf, v.buffered.end(i));
       bufEl.style.width = `${ok ? (buf / d) * 100 : 0}%`;
@@ -8321,6 +8514,7 @@ ${ink}${clear}`;
     // until it ends, then both fade together.
     const STEP = 1700;
     let guideKey = '';
+    let guideFrame = 0;
     let introUntil = 0;
     let introTimer;
     const touring = () => performance.now() < introUntil;
@@ -8328,6 +8522,13 @@ ${ink}${clear}`;
       if (!(settings.guide || force) || !live()) return; // force: Help's "Show wheel guide", even with the automatic one off
       const n = settings.tucked ? 1 : 4;
       introUntil = performance.now() + n * STEP;
+      if (!guideFrame) {
+        const drawGuide = () => {
+          syncGuide();
+          guideFrame = performance.now() < introUntil + 360 && live() ? requestAnimationFrame(drawGuide) : 0;
+        };
+        guideFrame = requestAnimationFrame(drawGuide);
+      }
       guideKey = '';
       clearTimeout(introTimer);
       introTimer = setTimeout(() => ui.setIdle(true), n * STEP);
@@ -9282,7 +9483,7 @@ ${ink}${clear}`;
           } else if (v) {
             if (v.error && !v.currentSrc.startsWith('blob:')) v.load();
             else if (v.readyState < 2 && v.currentTime > 0) v.currentTime = v.currentTime; // ask the player to fetch again
-            v.play().catch((err) => op.end('failed', { reason: 'error', err }));
+            v.play().catch(err => { op.end('failed', { reason: 'error', err }); playRejected(v, err); });
           } else {
             const feed = feedEl();
             if (feed) xPager(feed)?.adjustFocusBy(0);
@@ -9315,12 +9516,11 @@ ${ink}${clear}`;
       addEventListener('resize', place);
       addEventListener('resize', () => placeSeek());
 
-      const loop = () => {
-        if (inViewer() && !document.hidden) syncProgress(); // the time keeps running while powered off
-        syncGuide();
-        requestAnimationFrame(loop);
-      };
-      requestAnimationFrame(loop);
+      for (const event of ['playing', 'pause', 'seeked', 'loadedmetadata', 'ended']) {
+        addEventListener(event, e => {
+          if (!document.hidden && inViewer() && e.target instanceof HTMLVideoElement && e.target === currentVideo()) syncProgress();
+        }, true);
+      }
       return host;
     }
 
@@ -10176,7 +10376,7 @@ ${ink}${clear}`;
       if (h?.playing && live() && currentTweetId() === h.clip) {
         const v = currentVideo();
         const vids = slideOf(v)?.querySelectorAll('video');
-        for (const x of vids?.length ? vids : [v]) x?.play().catch(() => {});
+        for (const x of vids?.length ? vids : [v]) x?.play().catch(err => playRejected(x, err));
       }
       ui.anchor('feedButton')?.focus({ preventScroll: true });
     }
@@ -10491,7 +10691,11 @@ ${ink}${clear}`;
     }
   }
   const diagSource = (src) => (DIAG_SRC.includes(src) ? src : src === 'hidden creator' ? 'hidden-creator' : 'other');
-  document.addEventListener('visibilitychange', () => diag.ev('lifecycle.visibility', { visible: !document.hidden }));
+  document.addEventListener('visibilitychange', () => {
+    diag.ev('lifecycle.visibility', { visible: !document.hidden });
+    if (document.hidden) flushSettings();
+    else if (document.getElementById('x-scroll-mode')) safeTick();
+  });
   addEventListener('pagehide', (e) => { diag.ev('lifecycle.pagehide', { persisted: !!e.persisted }); diag.cancelAll('teardown'); });
 
   // Help → Debug log: one sanitized snapshot of the recorder plus an allowlisted
@@ -10581,12 +10785,20 @@ ${ink}${clear}`;
       toast(`Two copies installed · only ${VERSION} runs · remove the other`, '', 'warn');
     }
     mediaSync();
+    if (document.hidden && now && wasInViewer) {
+      // Preserve playback semantics and watch accounting without painting hidden UI.
+      syncLoop();
+      tailored.watch();
+      if (!settings.off && settings.autoAdvance) checkCreatorEnd();
+      return;
+    }
     ui.setMode(now);
     ui.syncRetry();
     viewerCheck.tick(now && !settings.off);
     syncLoop(); // our end action while the controls are on; X's loop back otherwise
     tailored.watch(); // finalize after SPA exit and power-off too
     if (ticks++ % 8 === 0) ui.syncTheme();
+    if (now && !document.hidden) ui.syncProgress();
     if (now && !settings.off) {
       if (qualityRescue && qualityRescue.id !== currentTweetId()) qualityRescue = null;
       if (repeats.check()) {
@@ -10617,6 +10829,8 @@ ${ink}${clear}`;
     onboardView.sync();
     if (wasInViewer && !now) {
       qualityRescue = null;
+      ending.video = clipEnd.feed = clipEnd.done = vw.v = repeats.sample = null;
+      vw.op = null;
       progress = { pending: 0, failed: false, changed: 0 };
       tail = null;
       if (ownFullscreen && fullRoot()) document.exitFullscreen().catch(() => {});
@@ -10644,9 +10858,10 @@ ${ink}${clear}`;
   // One failing step must not stop the loop; each error is logged once.
   const tickErrors = new Set();
   function safeTick() {
+    tickView = {};
     try { tick(); } catch (e) {
       if (!tickErrors.has(e?.message)) { if (tickErrors.size < 50) tickErrors.add(e?.message); diag.ev('lifecycle.tick_error', { err: e }); }
-    }
+    } finally { tickView = null; }
   }
   function mount() {
     diag.ev('lifecycle.mount');
