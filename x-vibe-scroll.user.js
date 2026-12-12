@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vibe Scroll for X (Twitter) BETA + Download
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.1.30
+// @version      1.1.31
 // @description  Swipe through X (Twitter) algorithmic feed on Browser. Follow X’s recommendations or Tailor (BETA) your own feed with the "Algorithm manager". Use the controller, built to be clean and primed for utility or switch to X’s native controls at any time. Includes a video downloader. Works on Mobile.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -104,7 +104,7 @@
   const DIAG_FEED = ['related', 'creator', 'tailored'];
   const DIAG_OPS = ['nav.step', 'feed.switch', 'feed.open', 'viewer.close', 'action.like', 'action.bookmark', 'action.repost',
     'taste.super_like', 'taste.less', 'taste.profile_apply', 'taste.profile_save', 'taste.profile_revert', 'taste.profile_edit',
-    'taste.branch_on', 'taste.branch_off', 'taste.branch_save', 'taste.reset_session', 'taste.clear', 'discovery.search', 'recovery.retry', 'recovery.reseek'];
+    'taste.branch_on', 'taste.branch_off', 'taste.branch_save', 'taste.reset_session', 'taste.clear', 'discovery.search', 'recovery.retry', 'recovery.reseek', 'recovery.quality', 'viewer.fullscreen', 'feed.continue'];
   const DIAG_OUTCOMES = ['succeeded', 'failed', 'canceled', 'timeout', 'blocked'];
   const DIAG_REASONS = ['confirmed', 'noop', 'superseded', 'left', 'teardown', 'evicted', 'cleared', 'handoff', 'no_feed', 'no_clip', 'no_button',
     'prepare', 'busy', 'storage', 'limit', 'name', 'missing', 'signed_out', 'meta', 'http', 'aborted', 'dropped', 'error', 'pressed', 'other'];
@@ -621,7 +621,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X’s new viewer: like, bookmark and repost may not work yet' };
 
-  const VERSION = '1.1.30'; // keep in step with @version
+  const VERSION = '1.1.31'; // keep in step with @version
   const TAG = '[X Scroll Mode]';
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
@@ -1861,7 +1861,7 @@
         if (!byUser) return null; // already queued or running
       } else {
         if (!byUser && now - (d.done.get(query) ?? -Infinity) < o.sameQuery) return null;
-        entry = { query, owner, strategy, owners: new Set([owner]), support, cursor: null, started: false, runs: 0, empty: 0, at: now, ranAt: -Infinity, retired: false };
+        entry = { query, owner, strategy, owners: new Set([owner]), support, cursor: null, started: false, runs: 0, empty: 0, at: Math.max(now, d.blockedUntil), ranAt: -Infinity, retired: false };
         d.queue.unshift(entry);
         if (d.queue.length > o.size) {
           // evict the least supported idle query, oldest first
@@ -1871,7 +1871,10 @@
         }
       }
       if (entry.started && !byUser) return null;
-      if (byUser) entry.cursor = null; // asked again: from the first page
+      if (byUser && d.busy?.entry !== entry) {
+        // Explicit reruns get a new paging window, still subject to the shared gate.
+        Object.assign(entry, { cursor: null, started: false, retired: false, runs: 0, empty: 0, at: Math.max(now, d.blockedUntil) });
+      }
       return allowed(d, now, byUser ? o.userGap : o.gap) ? begin(d, entry, now) : null;
     }
 
@@ -1919,7 +1922,7 @@
         d.stats.ok++;
         if (!current(d, job)) { d.stats.stale++; return; }
         e.runs++;
-        e.cursor = res.cursor || null;
+        e.cursor = res.cursor && res.cursor !== job.cursor ? res.cursor : null;
         e.empty = res.found ? 0 : e.empty + 1;
         if (!e.cursor || e.empty >= o.emptyPages) e.retired = true;
         return;
@@ -1927,7 +1930,14 @@
       d.stats.failed++;
       if (res.status === 429) {
         d.stats.limited++;
-        d.blockedUntil = now + Math.max(o.rateLimit, Number.isFinite(res.retryAfter) ? res.retryAfter : 0);
+        const until = now + Math.max(o.rateLimit, Number.isFinite(res.retryAfter) ? res.retryAfter : 0);
+        d.blockedUntil = Math.max(d.blockedUntil, until);
+        // Time spent waiting for X is not an opportunity to run a first page.
+        if (!e.runs) e.started = false;
+        for (const waiting of d.queue) {
+          if (!waiting.started && !waiting.retired && now - waiting.at < o.window)
+            waiting.at = Math.max(waiting.at, d.blockedUntil);
+        }
         return;
       }
       if (!e.runs) e.started = false; // first page failed: try again after the wait
@@ -3446,13 +3456,25 @@
   // taken out of X's next pages before they play, so they are never skipped
   // on screen (always: "fewer repeats"). More discovery on also moves clips
   // from earlier feeds of this tab to the end of a page, and skips a repeat
-  // that still reaches the screen. A page made only of repeats is kept as
-  // is, so X keeps paging and the feed can't corner itself (the on-screen skip
+  // that still reaches the screen. A page made only of repeats keeps one entry with its
+  // cursor, so X keeps paging and the feed can't corner itself (the on-screen skip
   // then handles it, and shows the repeat when nothing else is left).
+  // Observe X's own page loads. A temporarily last slot is not a dead end.
+  let progress = { pending: 0, failed: false, changed: 0 };
+  let tail = null;
+  function trackPage() {
+    const state = progress;
+    state.pending++;
+    return status => {
+      state.pending--;
+      state.failed = !(status >= 200 && status < 300);
+      state.changed = performance.now();
+    };
+  }
   const repeatSeen = new WeakMap();
   function repeatXhr(xhr, url, value) {
     if (settings.off || !FEED_PAGE.test(url) || !inViewer()) return value;
-    const normalize = (json) => settings.skipRepeats || urlMode() === 'creator' ? repeats.filterPage(json) : unrepost(json);
+    const normalize = (json) => repeats.filterPage(json);
     const hit = repeatSeen.get(xhr);
     if (hit) return typeof value === 'string' ? hit.text ?? value : value;
     try {
@@ -3544,12 +3566,14 @@
       try {
         const url = String(input?.url ?? input ?? '');
         if (FEED_PAGE.test(url) && inViewer() && !settings.off) {
-          const route = location.href;
+          const route = location.pathname;
+          const state = progress;
+          const finish = trackPage();
           return pending.then(async res => {
-            if (!res.ok) return res;
+            if (!res.ok) { finish(res.status); return res; }
             try {
               const value = await res.clone().text();
-              if (location.href !== route || settings.off) return res;
+              if (location.pathname !== route || state !== progress || settings.off) return res;
               const body = tailoredXhr(res, url, value);
               if (body === value) return res;
               const headers = new Headers(res.headers);
@@ -3559,7 +3583,8 @@
               for (const key of ['url', 'type', 'redirected']) Object.defineProperty(result, key, { value: res[key] });
               return result;
             } catch { return res; }
-          });
+            finally { finish(res.status); }
+          }, err => { finish(0); throw err; });
         }
         if (tailored.on() && GRAPHQL.test(url)) {
           pending.then((res) => res.clone().json()).then((json) => tailored.capture(json)).catch(() => { /* not JSON */ });
@@ -3712,9 +3737,12 @@
       const respDesc = Object.getOwnPropertyDescriptor(proto, 'response');
       const nativeOpen = proto.open;
       if (!textDesc?.get || !respDesc?.get || typeof nativeOpen !== 'function') return warn('quality_patch');
+      const pages = new WeakMap();
       const urls = new WeakMap();
       const cache = new WeakMap();
       const filtered = (xhr, value) => {
+        const page = pages.get(xhr);
+        if (page && (page.state !== progress || page.path !== location.pathname)) return value;
         if (xhr.readyState === 4 && GRAPHQL.test(urls.get(xhr) ?? '')) return tailoredXhr(xhr, urls.get(xhr), value);
         if (typeof value !== 'string' || !live() || xhr.readyState !== 4) return value;
         const url = urls.get(xhr);
@@ -3733,7 +3761,20 @@
       const wrappers = {
         open(method, url, ...rest) {
           try { urls.set(this, String(url)); } catch { /* non-string URL */ }
-          return nativeOpen.call(this, method, url, ...rest);
+          const result = nativeOpen.call(this, method, url, ...rest);
+          pages.delete(this);
+          repeatSeen.delete(this);
+          tailoredSeen.delete(this);
+          if (FEED_PAGE.test(urls.get(this)) && live()) {
+            const page = { state: progress, path: location.pathname };
+            pages.set(this, page);
+            this.addEventListener('loadstart', () => {
+              if (pages.get(this) !== page || page.state !== progress) return;
+              const finish = trackPage();
+              this.addEventListener('loadend', () => finish(this.status), { once: true });
+            }, { once: true });
+          }
+          return result;
         },
         get responseText() { return filtered(this, textDesc.get.call(this)); },
         get response() { return filtered(this, respDesc.get.call(this)); },
@@ -3814,6 +3855,32 @@
   const levelsOf = (hls) => hls.levels.map((l, i) => ({
     i, height: (l.width && l.height ? Math.min(l.width, l.height) : l.height) || 0, bandwidth: l.bitrate || 0,
   }));
+  // Temporary Auto belongs to this clip only. Keep the user's preference.
+  let qualityRescue = null;
+  const rescued = v => !!v && qualityRescue?.video === v && qualityRescue.id === currentTweetId();
+  function rescueQuality(v) {
+    if (!live() || document.hidden || settings.quality === 'auto' || rescued(v) || currentVideo() !== v) return false;
+    const hls = findHls(v);
+    if (!hls || hls.levels.length < 2) return false;
+    const op = diag.op('recovery.quality', { attempt: 1 });
+    try {
+      qualityRescue = { video: v, id: currentTweetId() };
+      applyQuality(v);
+      // A decoder error needs the HLS media attachment rebuilt. Do not replace X's source.
+      if (v.error?.code === 3 && typeof hls.recoverMediaError === 'function') hls.recoverMediaError();
+      const before = v.currentTime;
+      op.confirm(() => {
+        if (!live() || !rescued(v) || currentVideo() !== v) return op.end('canceled', { reason: 'left' });
+        return v.readyState >= 2 && v.currentTime > before + 0.01;
+      }, 5000);
+      toast('Trying Auto quality for this clip', '', 'bars');
+      return true;
+    } catch (err) {
+      qualityRescue = null;
+      op.end('failed', { reason: 'error', err });
+      return false;
+    }
+  }
   // Returns false when the player is not reachable.
   function applyQuality(v) {
     const hls = findHls(v);
@@ -3821,7 +3888,7 @@
     const levels = levelsOf(hls);
     if (levels.length < 2) return true;
     let want = -1;
-    if (settings.quality !== 'auto') {
+    if (settings.quality !== 'auto' && !rescued(v)) {
       want = choose([...levels].sort((a, b) => (b.height - a.height) || (b.bandwidth - a.bandwidth)), settings.quality).i;
     }
     const now = typeof hls.manualLevel === 'number' ? hls.manualLevel : (hls.autoLevelEnabled ? -1 : hls.currentLevel);
@@ -4236,6 +4303,47 @@
     const h = feed.clientHeight || innerHeight;
     return Math.round(feed.scrollTop / h) >= Math.round(feed.scrollHeight / h) - 1;
   }
+  // A failed forward gesture can offer one user-initiated continuation.
+  // Never reseed on a timer or change profile, feed preference or Creator handoff.
+  function atTail(t) {
+    return !!t && live() && feedNow() === 'related' && t.feed === feedEl() &&
+      t.id === currentTweetId() && t.path === location.pathname && atEnd(t.feed);
+  }
+  function canContinue() {
+    return atTail(tail) && !document.hidden && !onboard.blocking() && !progress.pending &&
+      !progress.failed && performance.now() - Math.max(tail.at, progress.changed) > 1800 &&
+      currentPost()?.id === tail.id && !!currentVideo();
+  }
+  function continueFeed() {
+    if (!canContinue()) return;
+    const post = currentPost();
+    const op = diag.op('feed.continue', { source:'click' }, { key:'feed' });
+    const state = prepare('related');
+    if (!state) return op.end('failed', { reason:'prepare' });
+    const old = tail.feed;
+    const epoch = inputEpoch;
+    const path = '/' + post.user + '/status/' + post.id + '/mediaViewer';
+    try {
+      forget(state, post.id);
+      repeats.newFeed();
+      navigate(viewerUrl(post.user, post.id, 'related'), true);
+    } catch (err) {
+      op.end('failed', { reason:'error', err });
+      return toast('Couldn’t continue the feed');
+    }
+    const start = performance.now();
+    op.confirm(() => {
+      if (!live() || location.pathname !== path || feedNow() !== 'related' || epoch !== inputEpoch ||
+          currentTweetId() !== post.id) return op.end('canceled', { reason:'left' });
+      const feed = feedEl();
+      if (!progress.failed && feed && (feed !== old || feed.scrollTop < 2) && !atEnd(feed) && !progress.pending) return true;
+      if (progress.failed || performance.now() - start > 6000) {
+        op.end('failed', { reason:'limit' });
+        toast('No more clips available right now');
+      }
+      return false;
+    }, 7000, 120, () => step(1, 'click'));
+  }
   let creatorDoneAt = 0;
   function creatorDone() {
     if (Date.now() - creatorDoneAt < 3000) return;
@@ -4265,6 +4373,10 @@
     const op = diag.op('nav.step', { dir, source }, { key: 'nav' });
     const feed = feedEl();
     if (!feed) { op.end('failed', { reason: 'no_feed' }); return toast('The video feed wasn’t found', `no ${X.feed}`); }
+    if (dir > 0 && feedNow() === 'related' && atEnd(feed) && feed.scrollTop > 1 &&
+        currentTweetId() && currentTweetId() !== location.pathname.match(statusPath)?.[2]) {
+      if (!atTail(tail)) tail = { feed, path: location.pathname, id: currentTweetId(), at: performance.now() };
+    } else tail = null;
     // end of creator feed: continue with related
     if (dir > 0 && urlMode() === 'creator' && atEnd(feed)) { op.end('canceled', { reason: 'handoff' }); return creatorDone(); }
     if (dir < 0 && feed.scrollTop < 2 && feed.scrollHeight > feed.clientHeight + 1) return op.end('succeeded', { reason: 'noop' }); // already at the first clip: nothing to move
@@ -4277,6 +4389,7 @@
     // Keep X’s focused slide in sync with the viewport when its pager is available.
     const p = xPager(feed);
     let via = p ? 'pager' : 'scroll';
+    if (dir > 0 && !p && tail && atTail(tail)) return op.end('canceled', { reason: 'limit' });
     if ((!p || feed.scrollHeight > h + 1) && Math.abs(top - before) < 1) return op.end('canceled', { reason: 'limit' });
     const wasId = currentTweetId();
     const was = currentVideo();
@@ -4619,6 +4732,8 @@
       else this.sample = null;
     },
     newFeed() {
+      tail = null;
+      progress = { pending: 0, failed: false, changed: 0 };
       this.sample = null;
       this.previousTop = 0;
       if (tailored.ready) {
@@ -5463,6 +5578,7 @@ ${ink}${clear}`;
     settings.off = !on;
     saveSettings();
     if (!on) {
+      if (ownFullscreen && fullRoot()) document.exitFullscreen().catch(() => {});
       onboard.cancel('power');
       tailored.finish('exit');
       ui.closeAll(false);
@@ -5472,6 +5588,42 @@ ${ink}${clear}`;
     ui.syncPower();
     toast(on ? 'Controls on' : 'Power or Shift + X', '', 'power');
   }
+  // Fullscreen the shared root so the X feed and our sibling host stay together.
+  let ownFullscreen = false;
+  let changingFullscreen = false;
+  const fullRoot = () => document.fullscreenElement === document.documentElement;
+  async function toggleFullscreen() {
+    if (changingFullscreen || !live()) return;
+    const op = diag.op('viewer.fullscreen');
+    const enter = !fullRoot();
+    const feed = feedEl();
+    const slot = feed?.clientHeight ? Math.round(feed.scrollTop / feed.clientHeight) : 0;
+    const epoch = inputEpoch;
+    changingFullscreen = true;
+    try {
+      if (enter) {
+        await document.documentElement.requestFullscreen();
+        ownFullscreen = fullRoot();
+        if (!live() && ownFullscreen) await document.exitFullscreen();
+      } else await document.exitFullscreen();
+      if (fullRoot() !== enter) return op.end('canceled', {reason:'left'});
+      op.end('succeeded');
+      const align = () => {
+        if (feed && live() && fullRoot() === enter && feed === feedEl() && epoch === inputEpoch && feed.scrollHeight > feed.clientHeight)
+          feed.scrollTop = slot * feed.clientHeight;
+      };
+      align();
+      requestAnimationFrame(align);
+      setTimeout(align, 180);
+    } catch (err) {
+      op.end('failed', { reason: 'error', err });
+      toast('Fullscreen unavailable in this browser');
+    } finally { changingFullscreen = false; }
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!fullRoot()) ownFullscreen = false;
+    if (live()) wake();
+  });
   function toggleSeekbar() {
     settings.seekbar = !settings.seekbar;
     saveSettings();
@@ -5503,12 +5655,14 @@ ${ink}${clear}`;
     ['H', 'This help'],
     ['V', 'Open or close scroll mode'],
     ['Esc', 'Leave scroll mode'],
+    ['F', 'Toggle fullscreen'],
     ['Shift  +  X', 'Power controls on or off'],
   ];
   addEventListener(
     'keydown',
     (e) => {
       const t = origin(e);
+      if (e.key === 'Escape' && fullRoot() && live()) return stop(e, toggleFullscreen);
       // Esc closes open menus before reaching X
       if (e.key === 'Escape' && inViewer() && ui.quickOpen()) return stop(e, () => ui.closeQuick());
       if (e.key === 'Escape' && inViewer() && ui.anyOpen()) return stop(e, ui.closeTopMenu);
@@ -5540,6 +5694,7 @@ ${ink}${clear}`;
         t: () => toggleComments(),
         c: () => switchFeed(urlMode() === 'creator' ? mainFeed : 'creator'),
         a: () => switchFeed(feedNow() === 'tailored' ? 'related' : 'tailored'),
+        f: toggleFullscreen,
         p: toggleSeekbar,
         d: () => ui.toggleCaption(),
         e: () => toggleTucked(),
@@ -5556,7 +5711,7 @@ ${ink}${clear}`;
         return stop(e, () => (e.key === '-' || e.key === '_' ? tailored.less() : tailored.more()));
       }
       if (e.shiftKey) return;
-      const act = e.code === 'Space' ? togglePlay : e.repeat && (k === 'Escape' || 'lbrtcapdehvoni'.includes(k)) ? null : actions[k];
+      const act = e.code === 'Space' ? togglePlay : e.repeat && (k === 'Escape' || 'lbrtcapdehvonif'.includes(k)) ? null : actions[k];
       if (!act) return;
       const name = e.code === 'Space' ? 'Space' : k;
       ui.noteControl(ui.keyControl(name));
@@ -5576,7 +5731,7 @@ ${ink}${clear}`;
   // from the screen: a valid press may change nothing you can see.
   const KEY_ACTIONS = { ArrowDown: 'next', ArrowUp: 'previous', ArrowLeft: 'seek_back', ArrowRight: 'seek_forward', l: 'like', b: 'bookmark', r: 'repost',
     t: 'comments', c: 'creator_feed', a: 'tailored_feed', p: 'progress_bar', d: 'caption', e: 'hide_controls', h: 'help', v: 'close', o: 'loop', n: 'auto_scroll',
-    i: 'x_controls', Space: 'play_pause', '+': 'super_like', '=': 'super_like', '-': 'less', _: 'less' };
+    f: 'fullscreen', i: 'x_controls', Space: 'play_pause', '+': 'super_like', '=': 'super_like', '-': 'less', _: 'less' };
   function pressLog(name, src) {
     diag.ev('action.received', { action: src === 'key' ? KEY_ACTIONS[name] ?? 'other' : name, source: diagSource(src) });
   }
@@ -5597,6 +5752,8 @@ ${ink}${clear}`;
 
   // SVG icon bodies, parsed with DOMParser (no innerHTML).
   const P = {
+    fullscreen: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
+    exitFull: '<path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 017.6-1.8"/>',
     x: '<path fill="currentColor" stroke="none" d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.65l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/>', // X's logo (local, drawn in place of the letter)
@@ -6742,7 +6899,7 @@ ${ink}${clear}`;
   const ui = (() => {
     let wheelSeek = () => {};
     let spdBtn = null;
-    let retryButton, retryPost, retrySince = 0, retryTries = 0;
+    let continueButton, retryButton, retryPost, retrySince = 0, retryTries = 0;
     let branchStage = null; // the step Branch your taste last showed on the locked scale
     let capOpen, syncFollow = () => {};
     let helpStep, host, root, wrap, guide, startBtn, rail, pill, tuckBtn, pillTime, pillCur, pillDur, powerBtn, help, toastEl, clipSource, panel, volPop, capGroup, capBox, capText, capPin, capUser, capAv;
@@ -7779,23 +7936,25 @@ ${ink}${clear}`;
     }
     function syncQuality() {
       if (!panel || panel.hidden) return;
+      const effective = rescued(currentVideo()) ? 'auto' : settings.quality;
       const { heights, playing, live } = qualityInfo();
-      const key = `${settings.quality}|${heights?.join(',') ?? ''}|${playing}|${view}`;
+      const key = `${effective}|${heights?.join(',') ?? ''}|${playing}|${view}`;
       if (key === lastQualityKey) return;
       lastQualityKey = key;
-      qualityValue.textContent = qualityLabel(settings.quality, playing);
+      qualityValue.textContent = qualityLabel(effective, playing);
       if (view !== 'quality') return;
-      const items = [['auto', qualityLabel('auto', settings.quality === 'auto' ? playing : 0)], ['best', heights ? `Best (${heights[0]}p)` : 'Best']];
+      const items = [['auto', qualityLabel('auto', effective === 'auto' ? playing : 0)], ['best', heights ? `Best (${heights[0]}p)` : 'Best']];
       for (const h of heights ?? []) items.push([String(h), `${h}p`]);
       // keep a saved size listed even if this video lacks it
-      if (/^\d+$/.test(settings.quality) && !heights?.includes(Number(settings.quality))) items.push([settings.quality, `${settings.quality}p`]);
-      fillList(items.map(([value, label]) => choiceRow(label, value === settings.quality, () => pickQuality(value))));
+      if (/^\d+$/.test(effective) && !heights?.includes(Number(effective))) items.push([effective, `${effective}p`]);
+      fillList(items.map(([value, label]) => choiceRow(label, value === effective, () => pickQuality(value))));
       let note = live ? '' : 'From the next video.';
-      if (/^\d+$/.test(settings.quality) && heights && !heights.includes(Number(settings.quality))) note = `No ${settings.quality}p here; the next size down plays. ${note}`;
+      if (/^\d+$/.test(effective) && heights && !heights.includes(Number(effective))) note = `No ${effective}p here; the next size down plays. ${note}`;
       setNote(note);
       placeMenus();
     }
     function pickQuality(value) {
+      qualityRescue = null;
       settings.quality = value;
       saveSettings();
       const live = applyQuality(currentVideo());
@@ -7973,7 +8132,12 @@ ${ink}${clear}`;
       let top = ea.top + ea.height / 2 - h / 2;
       const hits = (x, w) => (b) => x < b.right && x + w > b.left && top < b.bottom && top + h > b.top;
       const up = l < col.left + 8 || r + wr > col.right - 8 || boxes.some(hits(l, wl)) || boxes.some(hits(r, wr)); // never under the controls or off screen
-      if (up) { l = Math.max(bar.left, col.left + 8); r = Math.min(bar.right, col.right - 8) - wr; top = bar.top - h - 22; } // above the bar's two ends, clear of the hover time and the knob
+      if (up) {
+        l = Math.max(bar.left, col.left + 8);
+        r = Math.min(bar.right, col.right - 8) - wr;
+        if (r < l + wl + 8) { l = col.left + 8; r = col.right - 8 - wr; }
+        top = bar.top - h - 22;
+      } // above the bar's two ends, clear of the hover time and the knob
       for (const [g, x, w] of [[seekR, l, wl], [seekRR, r, wr]]) {
         g.classList.toggle('up', up);
         g.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, Math.round(x)))}px`;
@@ -8597,7 +8761,22 @@ ${ink}${clear}`;
       syncFollow = () => followRow.setAttribute('aria-checked', String(settings.sizeFollow !== false));
       const keysRow = el('button', { type: 'button', class: 'menurow', role: 'menuitem' }, svg(P.keys), el('span', { class: 'mt' }, 'Help & shortcuts'), el('span', { class: 'mv' }, 'H'));
       keysRow.onclick = () => toggle('help');
+      const fullRow = el('button', { type:'button', id:'fullscreen-menu', class:'menurow', role:'menuitem' });
+      const fullButton = iconButton('feed-fullscreen', 'Fullscreen feed', 'Fullscreen feed   F', P.fullscreen);
+      const syncFull = () => {
+        const label = fullRoot() ? 'Exit fullscreen' : 'Fullscreen feed';
+        const glyph = fullRoot() ? P.exitFull : P.fullscreen;
+        fullButton.replaceChildren(svg(glyph));
+        fullButton.setAttribute('aria-label', label);
+        fullButton.dataset.tip = label + '   F';
+        fullRow.replaceChildren(svg(glyph), el('span', { class:'mt' }, label), el('span', { class:'mv' }, 'F'));
+      };
+      fullRow.onclick = () => { closeAll(false); toggleFullscreen(); };
+      fullButton.onclick = toggleFullscreen;
+      syncFull();
+      document.addEventListener('fullscreenchange', syncFull);
       mainView = el('div', {},
+        fullRow,
         menuRow(P.speed, 'Playback speed', speedValue, () => showView('speed')),
         menuRow(P.bars, 'Video quality', qualityValue, () => showView('quality')),
         skipRow, barRow, overlayRow, quickRow, startRow, capRow, brightRow, tipsRow, guideRow, menuRow(P.eye, 'UI Look', (uiValue = el('span', { class: 'mv' })), () => showView('ui')), themeRow, glassOpacityRow, keysRow);
@@ -8705,7 +8884,7 @@ ${ink}${clear}`;
       seekVolBtn.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); setVolume(settings.volume + (e.deltaY < 0 ? 0.01 : -0.01)); }, { passive: false });
       // left of the start time: mute | ⟲ ▶ ⟳; right of the end time: speed, step
       seekR = el('div', { class: 'seekctl l', role: 'group', 'aria-label': 'Playback', hidden: '' }, seekVolBtn, el('span', { class: 'sep', 'aria-hidden': 'true' }), seekBackBtn, seekPlayBtn, seekFwdBtn);
-      seekRR = el('div', { class: 'seekctl r', role: 'group', 'aria-label': 'Speed and seek step', hidden: '' }, spdBtn, stepBtn);
+      seekRR = el('div', { class: 'seekctl r', role: 'group', 'aria-label': 'Speed and seek step', hidden: '' }, spdBtn, stepBtn, fullButton);
       syncSpeed();
       syncStep();
 
@@ -8813,6 +8992,7 @@ ${ink}${clear}`;
             [W('video'), 'Next / Previous, one per flick'],
             [K('↓', '↑'), 'Next / Previous video'],
             [T('Drag'), 'Up: Next · Down: Previous'],
+            [[...T('', P.fullscreen), ...K('F')], 'Toggle fullscreen'],
             [[...T('', P.autonext), ...K('N')], 'Auto-scroll: next at the end (default)'],
             [[...T('', P.loop), ...K('O')], 'Loop: replay; always one of the two'],
             [T('Scrolled back'), 'That clip replays, never moves on'],
@@ -9110,7 +9290,9 @@ ${ink}${clear}`;
           }
         } catch (err) { op.end('failed', { reason: 'error', err }); }
       };
-      wrap.append(retryButton, startBtn, seekBar, seekR, seekRR, capGroup, rail, pill, volPop, panel, flyout, tastePop, tasteSettings, help, guide, quick, toastEl, clipSource);
+      continueButton = el('button', { type:'button', id:'continue-feed', class:'tbtn video-retry', hidden:'' }, svg(P.autonext), 'Continue feed');
+      continueButton.onclick = continueFeed;
+      wrap.append(continueButton, retryButton, startBtn, seekBar, seekR, seekRR, capGroup, rail, pill, volPop, panel, flyout, tastePop, tasteSettings, help, guide, quick, toastEl, clipSource);
       syncTheme();
       syncVolume();
       syncPanel();
@@ -9534,6 +9716,12 @@ ${ink}${clear}`;
         const hide = !id || performance.now() - retrySince < 4000;
         if (!hide && retryButton.hidden) { const c = videoColumn(); retryButton.style.setProperty('--retry-x', `${Math.round((c.left + c.right) / 2)}px`); }
         retryButton.hidden = hide;
+        if (tail && !atTail(tail)) tail = null;
+        continueButton.hidden = !hide || !canContinue();
+        if (!continueButton.hidden) {
+          const c = videoColumn();
+          continueButton.style.setProperty('--retry-x', Math.round((c.left + c.right) / 2) + 'px');
+        }
       },
       syncResolution,
       introGuide,
@@ -10352,9 +10540,13 @@ ${ink}${clear}`;
   // (a seek to where it is), which makes the player load again.
   const vw = { v: null, t: -1, since: 0, said: '', op: null };
   function videoWatch(v) {
-    if (!v) return;
+    if (!v || document.hidden) return;
     const now = performance.now();
-    if (vw.v !== v) Object.assign(vw, { v, t: v.currentTime, since: now, said: '', op: null });
+    if (vw.v !== v || vw.id !== currentTweetId()) Object.assign(vw, { v, id: currentTweetId(), t: v.currentTime, since: now, said: '', op: null });
+    if (v.error && v.error.code !== 1 && !vw.said.includes('e')) {
+      vw.said += 'e';
+      rescueQuality(v);
+    }
     if (v.paused || Math.abs(v.currentTime - vw.t) > 0.01) { vw.t = v.currentTime; vw.since = now; }
     const hidden = typeof v.checkVisibility === 'function' && !v.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     if (hidden && !vw.said.includes('h')) {
@@ -10378,7 +10570,7 @@ ${ink}${clear}`;
       try { v.currentTime = v.currentTime; } catch (e) { op.end('failed', { reason: 'error', err: e }); }
     } else if (stuck && !vw.said.includes('l') && vw.op?.done) {
       vw.said += 'l';
-      diag.ev('recovery.limit_reached', { attempt: 1, limit: 1 });
+      if (!rescueQuality(v)) diag.ev('recovery.limit_reached', { attempt: 1, limit: 1 });
     }
   }
   function tick() {
@@ -10396,6 +10588,7 @@ ${ink}${clear}`;
     tailored.watch(); // finalize after SPA exit and power-off too
     if (ticks++ % 8 === 0) ui.syncTheme();
     if (now && !settings.off) {
+      if (qualityRescue && qualityRescue.id !== currentTweetId()) qualityRescue = null;
       if (repeats.check()) {
         tailored.newVisit(); // a Super Like charges again on each visit
         ui.closeQuick();
@@ -10423,6 +10616,10 @@ ${ink}${clear}`;
     if (now && !wasInViewer) { if (!settings.off) keepXUiHidden(); wake(); if (!onboard.blocking()) ui.introGuide(); toggleComments(false); }
     onboardView.sync();
     if (wasInViewer && !now) {
+      qualityRescue = null;
+      progress = { pending: 0, failed: false, changed: 0 };
+      tail = null;
+      if (ownFullscreen && fullRoot()) document.exitFullscreen().catch(() => {});
       if (tailored.activeProfile === BRANCH) tailored.leaveBranch();
       xUiGuard(false);
       // Left the feed: refresh the width now and while X re-lays out the page.
