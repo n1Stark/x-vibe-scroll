@@ -57,8 +57,6 @@ Runs in your browser as a Userscript or an Extension/Add-on.
 
 ## ✨ Features
 
-<img src="controls.png" width="72" align="right" alt="The X Vibe Scroll control rail">
-
 ### 🎞️ Three feed types
 
 | Feed | What it plays |
