@@ -8,7 +8,7 @@
 
 Swipe through videos on x.com, follow X’s recommendations or choose your own topics in the **Algorithm manager**.
 
-![Version](https://img.shields.io/badge/version-1.2.0-8b5cf6)
+![Version](https://img.shields.io/badge/version-1.4.9-8b5cf6)
 [![Firefox](https://img.shields.io/badge/Firefox-142%2B-ff7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)
 ![Chromium](https://img.shields.io/badge/Chrome%20%2F%20Edge%20%2F%20Brave-111%2B-4285f4?logo=googlechrome&logoColor=white)
 ![Local only](https://img.shields.io/badge/data-stays%20on%20your%20device-22c55e)
@@ -17,9 +17,9 @@ Swipe through videos on x.com, follow X’s recommendations or choose your own t
 </div>
 
 ---
-## What’s new in 1.2.0
+## What's new in 1.4.9
 
-Tailored searches can resume after a rate limit shared across tabs. Profiles open even when X is still loading a post. The controller checks X’s action state before confirming likes, bookmarks and reposts. If a download fails, Vibe Scroll can try a lower bitrate of the same video once.
+Stability fixes and performance improvement.
 
 ## ⏯️ Install
 
@@ -29,12 +29,12 @@ Tailored searches can resume after a rate limit shared across tabs. Profiles ope
 ### ⚡ Userscript
 
 1. Install a userscript add-on such as [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
-2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@a1da848cbcafe3f8731aa222b92afe7d80f53150/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
+2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@f8e48b47e635d2ecf08cfd502d3e6c02615800ed/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
 3. Sign-in to [X.com](https://www.X.com). Click on "Scroll Mode" on videos or press "v" on keyboard.
 
 ### 🧩 Extension
 
-The same features, as a browser extension.
+Browser extension downloads are currently version 1.2.0.
 
 | Browser | Download | How to load |
 | --- | --- | --- |
