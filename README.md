@@ -41,7 +41,6 @@ Browser extension packages are available for version 1.4.9.
 | 🦊 Firefox 142+ (Direct Install) | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) | [Mozilla Add-on listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)  |
 | Firefox (temporary install) | [firefox.zip (1.4.9)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll-1.4.9-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
 | 🌐 Chrome / Edge / Brave 111+ (temporary install) | [chromium.zip (1.4.9)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll-1.4.9-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
-| Mozilla Add-ons source | [source.zip (1.4.9)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll-1.4.9-firefox-source.zip) | Upload with the Firefox add-on update |
 
 - Hover any video on x.com and click **Scroll mode**, or press **V**. Now scroll away
 
