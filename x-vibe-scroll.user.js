@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vibe Scroll for X (Twitter) BETA + Download
 // @namespace    https://github.com/n1Stark/x-vibe-scroll
-// @version      1.4.9
+// @version      1.4.10
 // @description  Swipe through X (Twitter) algorithmic feed on Browser. Follow X’s recommendations or Tailor (BETA) your own feed with the "Algorithm manager". Use the controller, built to be clean and primed for utility or switch to X’s native controls at any time. Includes a video downloader. Works on Mobile.
 // @author       n1Stark (based on x-scroll-mode by maiki74)
 // @license      MIT
@@ -622,7 +622,7 @@
   // layouts that only partly work, and what to tell the user once
   const PARTIAL_LAYOUTS = { rebuilt: 'X\u2019s new viewer: use X\u2019s menu to confirm reposts' };
 
-  const VERSION = '1.4.9'; // keep in step with @version
+  const VERSION = '1.4.10'; // keep in step with @version
   const statusPath = /^\/(\w+)\/status\/(\d+)(?:\/|$)/;
   const viewerPath = /^\/\w+\/status\/\d+\/mediaViewer\/?$/i;
   const inViewer = () => viewerPath.test(location.pathname);
@@ -7553,7 +7553,7 @@ ${ink}${clear}`;
   .help:focus { outline: none; }
   .help {
     position: fixed; z-index: 2147483647; left: 0; top: 0; width: calc(680px * var(--cs, 1));
-    overflow: auto; overscroll-behavior: contain; 
+    overflow: auto; overscroll-behavior: contain;
     padding: calc(4px * var(--cs, 1)); border-radius: var(--r-pop);
     background: var(--menu, var(--card)); box-shadow: var(--shadow);
     -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass);
@@ -11719,7 +11719,7 @@ ${ink}${clear}`;
     report: (layout) => {
       diag.ev('viewer.layout', { layout });
       if (layout === 'unknown') toast('Viewer not detected · reopen the post and check for updates', `no known feed (${X.feed})`);
-      else toast(PARTIAL_LAYOUTS[layout], `viewer layout: ${layout}`);
+      else toast(PARTIAL_LAYOUTS[layout]);
     },
   });
 
@@ -11786,7 +11786,7 @@ ${ink}${clear}`;
     }
     return {
       // Called from the main loop (every 250 ms) with what it already looked up.
-      sync({ inViewer, watching = true, video, feed, pos, mode, off, extra, changed = false }) {
+      sync({ inViewer, watching = true, held = false, video, feed, pos, mode, off, extra, changed = false }) {
         const t = now();
         const dt = w.tickAt ? Math.min(t - w.tickAt, 1000) : 0;
         w.tickAt = t;
@@ -11842,7 +11842,7 @@ ${ink}${clear}`;
         if (diag.mode === 'detailed' && Math.floor(t / 1000) !== Math.floor((t - dt) / 1000)) diag.ev('playback.tick', state(v));
         const userPaused = v.paused && t - w.userPauseAt < 6e4;
         const nearEnd = Number.isFinite(v.duration) && ct > v.duration - 1;
-        const counts = !hidden() && !userPaused && !v.ended && !nearEnd && (!v.paused || !w.progressed);
+        const counts = !held && !hidden() && !userPaused && !v.ended && !nearEnd && (!v.paused || !w.progressed);
         if (counts) w.idle += dt;
         if (!w.progressed && !w.startSaid && w.idle >= START_MS) { w.startSaid = true; diag.ev('playback.start_timeout', { ...state(v), ms: t - w.clipAt }); }
         if (w.progressed && !w.stallSaid && w.idle >= STALL_MS) { w.stallSaid = true; w.stallAt = w.movedAt; diag.ev('playback.no_progress', { ...state(v), ms: t - w.movedAt }); }
@@ -11873,9 +11873,9 @@ ${ink}${clear}`;
     const checkBinding = changed || video !== bindingVideo?.deref() || source !== bindingSource;
     if (checkBinding) bindingVideo = video ? new WeakRef(video) : null;
     bindingSource = source;
-    mediaWatch.sync({ inViewer: inV, changed, feed, video, pos: feed ? Math.round(feed.scrollTop / (feed.clientHeight || innerHeight)) : undefined, mode: feedNow(), off: !!settings.off,
+    mediaWatch.sync({ inViewer: inV, held: inV && onboard.blocking(), changed, feed, video, pos: feed ? Math.round(feed.scrollTop / (feed.clientHeight || innerHeight)) : undefined, mode: feedNow(), off: !!settings.off,
       extra: () => ({ twins: centeredTwins(video) }) });
-    if (inV && checkBinding) {
+    if (inV && video && checkBinding) {
       const actual = X.mediaIdInUrl.exec(source)?.[1];
       const expected = actual && repeats.keysOf(post).filter((key) => key.startsWith('m:'));
       const alignment = !actual || !expected.length ? 'unknown' : expected.some((key) => key.match(/\d+$/)?.[0] === actual) ? 'match' : 'different';
@@ -11905,7 +11905,7 @@ ${ink}${clear}`;
   };
   function diagSnapshot() {
     const ua = navigator.userAgent;
-    const browser = (ua.match(/(Firefox|Edg|OPR|Chrome|Safari)\/(\d+)/) ?? []).slice(1).join(' ') || 'other';
+    const browser = (ua.match(/(Edg|OPR)\/(\d+)/) ?? ua.match(/(Firefox|Chrome|Safari)\/(\d+)/) ?? []).slice(1).join(' ') || 'other';
     const os = /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'other';
     const feed = inViewer() ? feedEl() : null;
     const v = feed ? currentVideo() : null;
