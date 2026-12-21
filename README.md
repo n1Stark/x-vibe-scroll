@@ -8,7 +8,7 @@
 
 Swipe through videos on x.com, follow X’s recommendations or choose your own topics in the **Algorithm manager**.
 
-![Version](https://img.shields.io/badge/version-1.4.9-8b5cf6)
+![Version](https://img.shields.io/badge/version-1.4.10-8b5cf6)
 [![Firefox](https://img.shields.io/badge/Firefox-142%2B-ff7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)
 ![Chromium](https://img.shields.io/badge/Chrome%20%2F%20Edge%20%2F%20Brave-111%2B-4285f4?logo=googlechrome&logoColor=white)
 ![Local only](https://img.shields.io/badge/data-stays%20on%20your%20device-22c55e)
@@ -17,9 +17,9 @@ Swipe through videos on x.com, follow X’s recommendations or choose your own t
 </div>
 
 ---
-## What's new in 1.4.9
+## What's new in 1.4.10
 
-Stability fixes and performance improvement.
+The debug log now recognizes Edge and excludes onboarding pauses from playback timeouts. The rebuilt viewer shows repost guidance without a warning.
 
 ## ⏯️ Install
 
@@ -29,18 +29,18 @@ Stability fixes and performance improvement.
 ### ⚡ Userscript
 
 1. Install a userscript add-on such as [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
-2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@f8e48b47e635d2ecf08cfd502d3e6c02615800ed/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
+2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@eb3e5f6817264a269e60e72dcf02acb302714d2c/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
 3. Sign-in to [X.com](https://www.X.com). Click on "Scroll Mode" on videos or press "v" on keyboard.
 
 ### 🧩 Extension
 
-Browser extension packages are available for version 1.4.9.
+Browser extension packages are available for version 1.4.10.
 
 | Browser | Download | How to load |
 | --- | --- | --- |
 | 🦊 Firefox 142+ (Direct Install) | [Add to Firefox](https://addons.mozilla.org/firefox/downloads/latest/vibe-scroll-for-x-algorithm/latest.xpi) | [Mozilla Add-on listing](https://addons.mozilla.org/en-US/firefox/addon/vibe-scroll-for-x-algorithm/)  |
-| Firefox (temporary install) | [firefox.zip (1.4.9)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll-1.4.9-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
-| 🌐 Chrome / Edge / Brave 111+ (temporary install) | [chromium.zip (1.4.9)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll-1.4.9-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
+| Firefox (temporary install) | [firefox.zip (1.4.10)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@eb3e5f6817264a269e60e72dcf02acb302714d2c/x-vibe-scroll-1.4.10-firefox.zip) | `about:debugging` → **This Firefox** → **Load Temporary Add-on** → pick the zip |
+| 🌐 Chrome / Edge / Brave 111+ (temporary install) | [chromium.zip (1.4.10)](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@eb3e5f6817264a269e60e72dcf02acb302714d2c/x-vibe-scroll-1.4.10-chromium.zip) | Unzip → `chrome://extensions` → **Developer mode** → **Load unpacked** → pick the folder |
 
 - Hover any video on x.com and click **Scroll mode**, or press **V**. Now scroll away
 
