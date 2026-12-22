@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@a1da848cbcafe3f8731aa222b92afe7d80f53150/logo.png" width="112" height="112" alt="Vibe Scroll">
-
 # X Vibe Scroll (Browser)
 
 **Unlocks X's algorithmic video feed on desktop.**
@@ -25,7 +23,7 @@ Swipe through videos on x.com, follow X’s recommendations or choose your own t
 ### ⚡ Userscript
 
 1. Install a userscript add-on such as [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
-2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@eb3e5f6817264a269e60e72dcf02acb302714d2c/x-vibe-scroll.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
+2. Hit [Direct install](https://cdn.jsdelivr.net/gh/n1Stark/x-vibe-scroll@main/x-vibe-scroll-1.4.10.user.js), or get it on [Greasy Fork](https://greasyfork.org/en/scripts/608355-x-vibe-scroll-browser).
 3. Sign-in to [X.com](https://www.X.com). Click on "Scroll Mode" on videos or press "v" on keyboard.
 
 ### 🧩 Extension
