@@ -17,10 +17,6 @@ Swipe through videos on x.com, follow X’s recommendations or choose your own t
 </div>
 
 ---
-## What's new in 1.4.10
-
-The debug log now recognizes Edge and excludes onboarding pauses from playback timeouts. The rebuilt viewer shows repost guidance without a warning.
-
 ## ⏯️ Install
 
 > [!TIP]
